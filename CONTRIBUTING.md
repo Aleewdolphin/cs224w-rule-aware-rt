@@ -37,10 +37,10 @@ nbstripout --install --attributes .gitattributes   # one-time git setup: strips 
 | what | where it lives | who regenerates it |
 |---|---|---|
 | `data/grepo/`, `data/relbench/`, `data/rt_pre/` | local only (gitignored); rebuilt by notebook 01 / 02 | anyone |
-| `results/*.csv`, `figures/*.png` | git | **TODO** |
+| `results/*.csv`, `figures/*.png` | git | Abraham |
 | `grepo_relbench.zip` (RelBench export for Colab) | shared Google Drive folder, **not git** (see below) | Annie (data pipeline owner) |
 
-<!-- TODO(team): fill in the owner. Rule of thumb: only regenerate results/figures/zip on main after a merge, so two branches never fight over them. -->
+- Owners regenerate their files on `main` after a merge, so two branches never fight over them.
 
 ### The Colab zip, via Google Drive
 
@@ -76,3 +76,7 @@ Then replace the file in the Drive folder, keeping the same name, and post in th
 - Report Recall@1/5/10 on the time split (and the unseen-repo split once it exists). Never tune on test.
 - A result counts only if it's reproducible from a commit on `main`: note the commit, the repo(s), the seed and the hardware.
 - Write decisions and open questions in `notes/` so they don't get lost in chat.
+
+## To-dos
+
+- Open work items live in `TODO.md`: one bullet each, with an owner once someone picks it up. We may move to GitHub Issues later.
