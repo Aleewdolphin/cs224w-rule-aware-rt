@@ -8,8 +8,7 @@ CS224W project by Abraham Alappat, Owen Jung and Annie Lee. Given a GitHub issue
 |---|---|
 | `notebooks/01_grepo_pipeline.ipynb` | Data pipeline on one GREPO repository (CPU, about a minute): download, decode the code graph, build issues and labels with a time split, TF-IDF and graph baselines (Recall@K), the shortlist, and export as a RelBench database. Set `GREPO_REPO=<repo>` to run another repository. |
 | `notebooks/runs/` | The pipeline run on twine, jupyter-ai, dynaconf and attrs. |
-| `notebooks/02_rt_colab.ipynb` | Colab, L4 or A100 GPU: RT's quickstart, then zero-shot RT-J on the four repositories with Recall@K. Upload `colab_upload/grepo_relbench.zip` when asked. |
-| `colab_upload/grepo_relbench.zip` | The four RelBench databases written by notebook 01. |
+| `notebooks/02_rt_colab.ipynb` | Colab, L4 or A100 GPU: RT's quickstart, then zero-shot RT-J on the four repositories with Recall@K. Needs `grepo_relbench.zip` from the team Google Drive folder (see CONTRIBUTING.md). |
 | `results/`, `figures/` | Baseline results and plots. |
 | `notes/annie_meeting_notes.md` | Findings, decisions for the team, paper links and reading guide. |
 | `CS224W Project Plan.txt`, `cs224W_Project_Proposal-3.pdf` | Plan and proposal. |

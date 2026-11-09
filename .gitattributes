@@ -1,0 +1,5 @@
+# Strip notebook outputs on commit (see CONTRIBUTING.md). Keep this file as the only place for these rules.
+*.ipynb filter=nbstripout
+*.ipynb diff=ipynb
+# Saved runs keep their outputs: they are the record of each repo run. Must come after the *.ipynb lines.
+notebooks/runs/*.ipynb -filter -diff

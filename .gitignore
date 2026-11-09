@@ -13,3 +13,6 @@ data/rt_pre/
 lectures/
 CS 224W Course Project 2026.docx.txt
 Project grading rubric.txt
+
+# build outputs shared via Google Drive, not git (see CONTRIBUTING.md)
+*.zip
