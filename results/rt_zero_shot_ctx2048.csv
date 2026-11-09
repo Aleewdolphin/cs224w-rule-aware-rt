@@ -1,0 +1,187 @@
+repo,split,issue_id,method,R@1,R@5,R@10
+attrs,val,84,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,84,TF-IDF text match,0.0,1.0,1.0
+attrs,val,85,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,85,TF-IDF text match,0.0,0.0,0.0
+attrs,val,86,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,86,TF-IDF text match,0.0,0.0,0.0
+attrs,val,87,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,87,TF-IDF text match,0.0,0.0,0.0
+attrs,val,88,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,88,TF-IDF text match,0.0,0.0,0.0
+attrs,val,89,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,89,TF-IDF text match,0.0,0.0,0.0
+attrs,val,90,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,90,TF-IDF text match,0.0,1.0,1.0
+attrs,val,91,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,91,TF-IDF text match,0.0,0.0,0.0
+attrs,val,92,RT-J zero-shot,0.0,0.0,0.045454545454545456
+attrs,val,92,TF-IDF text match,0.0,0.0,0.0
+attrs,val,93,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,93,TF-IDF text match,0.0,0.0,0.125
+attrs,test,94,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,94,TF-IDF text match,0.0,0.0,0.0
+attrs,test,95,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,95,TF-IDF text match,0.0,0.0,0.0
+attrs,test,96,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,96,TF-IDF text match,0.0,0.0,0.0
+attrs,test,97,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,97,TF-IDF text match,0.0,0.0,0.0
+attrs,test,98,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,98,TF-IDF text match,0.0,0.0,0.0
+attrs,test,99,RT-J zero-shot,0.0196078431372549,0.058823529411764705,0.09803921568627451
+attrs,test,99,TF-IDF text match,0.0196078431372549,0.058823529411764705,0.0784313725490196
+attrs,test,100,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,100,TF-IDF text match,0.0,0.0,0.15384615384615385
+attrs,test,101,RT-J zero-shot,0.0,0.0,0.1111111111111111
+attrs,test,101,TF-IDF text match,0.0,0.0,0.0
+attrs,test,102,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,102,TF-IDF text match,0.0,0.0,0.0
+attrs,test,103,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,103,TF-IDF text match,0.0,0.0,0.0
+attrs,test,104,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,104,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,88,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,88,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,89,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,89,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,90,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,90,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,91,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,91,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,92,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,92,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,93,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,93,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,94,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,94,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,95,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,95,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,96,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,96,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,97,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,97,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,98,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,98,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,99,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,99,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,100,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,100,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,101,RT-J zero-shot,0.0,0.0,0.03571428571428571
+dynaconf,test,101,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,102,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,102,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,103,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,103,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,104,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,104,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,105,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,105,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,106,RT-J zero-shot,0.0,0.2,0.2
+dynaconf,test,106,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,107,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,107,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,108,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,108,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,109,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,109,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,110,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,110,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,124,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,124,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,125,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,125,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,126,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,126,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,127,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,127,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,128,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,128,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,129,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,129,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,130,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,130,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,131,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,131,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,132,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,132,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,133,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,133,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,134,RT-J zero-shot,0.0,0.0,0.029411764705882353
+jupyter-ai,val,134,TF-IDF text match,0.0,0.058823529411764705,0.08823529411764706
+jupyter-ai,val,135,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,135,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,136,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,136,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,137,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,137,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,138,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,138,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,139,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,139,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,140,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,140,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,141,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,141,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,142,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,142,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,143,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,143,TF-IDF text match,0.0,0.0,1.0
+jupyter-ai,test,144,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,144,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,145,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,145,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,146,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,146,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,147,RT-J zero-shot,0.16666666666666666,0.16666666666666666,0.3333333333333333
+jupyter-ai,test,147,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,148,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,148,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,149,RT-J zero-shot,0.0,0.012048192771084338,0.024096385542168676
+jupyter-ai,test,149,TF-IDF text match,0.0,0.012048192771084338,0.03614457831325301
+jupyter-ai,test,150,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,150,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,151,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,151,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,152,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,152,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,153,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,153,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,154,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,154,TF-IDF text match,0.0,0.0,0.0
+twine,val,67,RT-J zero-shot,0.0,0.0,0.25
+twine,val,67,TF-IDF text match,0.0,0.0,0.0
+twine,val,68,RT-J zero-shot,0.0,0.0,0.0
+twine,val,68,TF-IDF text match,0.0,0.0,0.0
+twine,val,69,RT-J zero-shot,0.0,0.0,0.0
+twine,val,69,TF-IDF text match,0.0,0.0,0.0
+twine,val,70,RT-J zero-shot,0.0,0.0,0.0
+twine,val,70,TF-IDF text match,0.0,0.0,0.0
+twine,val,71,RT-J zero-shot,0.0,0.0,0.0
+twine,val,71,TF-IDF text match,0.0,0.0,0.0
+twine,val,72,RT-J zero-shot,0.0,0.0,0.5
+twine,val,72,TF-IDF text match,0.0,0.0,0.5
+twine,val,73,RT-J zero-shot,0.0,0.0,0.0
+twine,val,73,TF-IDF text match,0.0,0.0,1.0
+twine,val,74,RT-J zero-shot,0.0,0.0,0.0
+twine,val,74,TF-IDF text match,0.0,0.0,1.0
+twine,val,75,RT-J zero-shot,0.0,0.0,0.0
+twine,val,75,TF-IDF text match,0.0,0.0,0.0
+twine,test,76,RT-J zero-shot,0.0,0.0,1.0
+twine,test,76,TF-IDF text match,0.0,0.0,0.0
+twine,test,77,RT-J zero-shot,0.0,0.0,0.0
+twine,test,77,TF-IDF text match,0.0,0.0,0.0
+twine,test,78,RT-J zero-shot,0.0,0.0,0.0
+twine,test,78,TF-IDF text match,0.0,0.0,0.0
+twine,test,79,RT-J zero-shot,0.0,0.0,0.25
+twine,test,79,TF-IDF text match,0.25,0.5,0.5
+twine,test,80,RT-J zero-shot,0.0,0.16666666666666666,0.16666666666666666
+twine,test,80,TF-IDF text match,0.0,0.0,0.16666666666666666
+twine,test,81,RT-J zero-shot,0.0,0.0,0.0
+twine,test,81,TF-IDF text match,0.0,1.0,1.0
+twine,test,82,RT-J zero-shot,0.0,0.0,0.0
+twine,test,82,TF-IDF text match,0.0,0.0,0.0
+twine,test,83,RT-J zero-shot,0.0,0.0,0.0
+twine,test,83,TF-IDF text match,0.0,0.0,0.0
+twine,test,84,RT-J zero-shot,0.0,0.0,0.125
+twine,test,84,TF-IDF text match,0.125,0.375,0.375

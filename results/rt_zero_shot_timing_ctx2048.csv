@@ -1,0 +1,9 @@
+repo,split,candidates,seconds,candidates_per_s,AUROC
+attrs,val,1264,25,51.1,0.439
+attrs,test,1296,15,88.6,0.598
+dynaconf,val,1628,21,76.4,0.372
+dynaconf,test,1773,22,80.0,0.515
+jupyter-ai,val,2250,28,81.2,0.371
+jupyter-ai,test,2393,28,85.3,0.51
+twine,val,850,9,90.5,0.514
+twine,test,855,9,92.7,0.622
