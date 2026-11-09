@@ -17,6 +17,12 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [ ] **Per-issue queries + rank fusion for multi-issue PRs** (owner: unassigned; marker `fusion`, cell 8)
   About 20–28% of PRs link several issues (a few link 10–25). We currently join their texts into one query (`pr_issue_text`), which dilutes each issue under TF-IDF. Instead: one query row per issue, then fuse the rankings per PR with RRF, CombSUM, CombMAX or round-robin. Compare against join on all repos, overall and on multi-issue PRs only. Needs changes to the text baseline (section 4) and the RelBench export. Also decide whether to cap or exclude PRs that link more than about 5 issues.
 
+- [ ] **Shortlist neighbours cost coverage vs. plain top-N text** (owner: Annie/Owen; marker `shortlist-vs-text`, cell 14)
+  On jupyter-ai (fixed issue text), top 50 + call/co-change neighbours covers 0.82/0.84/0.80 of changed functions (train/val/test), while the same number of top TF-IDF matches covers 0.85/0.87/0.88. Re-check after the co-change fix; if neighbours still lose, switch the shortlist (and the RelBench `candidates` table) to top-N text. Coverage is the ceiling for RT's Recall. **Changes results, so it needs review.**
+
+- [ ] **Shortlist neighbours are ordered by their own text score** (owner: Annie/Owen; marker `neighbour-order`, cell 14)
+  The graph expansion should catch functions text misses, but sorting neighbours by text score puts exactly those last (a function co-changed with 5 top-50 functions loses to one with a single weak link and a slightly better text score). Order by link strength instead (number or weight of links into the top 50). Likely part of why the shortlist loses to top-N text; do together with `shortlist-vs-text`.
+
 ### Low
 
 - [ ] **Commit the notebook that combines results across repos** (owner: Annie/Owen; no marker, see cell 0)
@@ -46,6 +52,12 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [ ] **Sibling links are very dense** (owner: Annie/Owen; marker `dense-siblings`, cell 12)
   47,815 sibling links on twine; the neighbour mean averages over whole files. Try same-class only, or weighting by 1/sibling count.
 
+- [ ] **Shortlist links don't match the evidence** (owner: Annie/Owen; marker `shortlist-links`, cell 14)
+  The shortlist uses calls + co-change and no siblings; the section 5 grid search picked calls = 0, siblings = 0.25, co-change = 1.0. Ranking usefulness isn't coverage usefulness, so measure coverage per link type and choose from that.
+
+- [ ] **Duplicate rows in `<repo>_per_issue.csv` after interactive re-runs** (owner: Annie/Owen; marker `per-issue-dupes`, cell 15)
+  `per_issue` is a global list appended by every `evaluate()` call. Clean top-to-bottom runs are fine; re-running cell 10 or 12 duplicates rows. Drop duplicates on (issue_key, method) before saving.
+
 ## For the write-up
 
 Not code changes; things the report has to say.
@@ -55,6 +67,8 @@ Not code changes; things the report has to say.
 - **Split:** by the commit the issue was filed at, 80/10/10, separately within each repo.
 - **Function text** for TF-IDF is path + qualified name + the first 4,000 characters of code.
 - **Small evaluation sets:** 9–16 issues per split per repo; pool across repos and report confidence intervals.
+
+- **Coverage caps RT's Recall.** RT only scores the shortlist, and Recall divides by all changed functions, so RT's Recall can't exceed shortlist coverage (jupyter-ai test about 0.80). Report coverage next to every RT number, ideally also Recall among covered functions.
 
 ## Questions for the team
 
