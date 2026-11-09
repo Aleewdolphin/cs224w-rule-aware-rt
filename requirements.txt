@@ -1,0 +1,12 @@
+torch
+torch_geometric
+pandas
+pyarrow
+datasets
+scikit-learn
+scipy
+matplotlib
+pyyaml
+jupyter
+relbench @ git+https://github.com/stanford-star/relbench
+relational-transformer

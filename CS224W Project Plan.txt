@@ -1,0 +1,111 @@
+﻿CS224W Project Plan
+Abraham Alappat, Owen Jung, Annie Lee. Weekly plan from Sat Oct 24 to the final report on Thu Dec 10, 2026, based on proposal Draft 5 in Overleaf.
+Summary
+We have seven weeks. Week 1 is a literature review and setup, so the team starts from the same papers and the same data format. The milestone on Tue Nov 10 reports plain Relational Transformer (RT) numbers with rules off, which is our baseline. After that the rules go in three ways (as tables, as an attention bias and as a training penalty), together with next-function prediction. If RT isn't training well on code by Tue Nov 24, we switch to the fallback: a Graphormer-style transformer built from PyG's TransformerConv, with HGTConv as a comparison. Experiments freeze on Fri Dec 4. The final report has no late periods, so we aim to submit on Wed Dec 9.
+Scope
+The plan follows the proposal:
+* Data: GREPO's published graphs and issues (Apache 2.0). We train on the first 80% of each repo's issues by date, validate on the next 10%, and test on the last 10% (familiar repos) and on 100 to 200 issues from unseen repos.
+* Task and metric: rank the shortlisted functions an issue's fix will change, scored with Recall@1, 5 and 10.
+* Shortlist: the 50 functions whose text best matches the issue, plus their call, inheritance and co-change neighbours, up to 150.
+* Model: RT on tables exported from the PyG graphs (option 1), with rule attention also built as a PyG TransformerConv layer (option 2).
+* Rules: mined with AMIE 3.5 from training fixes only. They reach RT as rule tables, as an attention bias that grows with each rule's confidence, and as a rule-consistency penalty on the first step's scores.
+* Next-function prediction: RT picks one function at a time into the Picked table, with a STOP option.
+* Comparisons: the full model against plain RT with no rules, plus one ablation per rule mechanism (no rule tables, no rule attention, no consistency loss). GREPO's published GATv2 result of 37.7 Recall@10 is quoted for reference only; we don't retrain it.
+Budget: three people at 8 to 10 hours a week is about 150 to 200 hours in total, shared with Homework 2 and 3, Colabs 3 to 5 and the Nov 18 exam. If we fall behind, we cut in this order:
+1. Extensions go first: shared-state links, code plus database, or LLM-proposed rules. We do at most one, and only if we are ahead.
+2. RT goes next. After Nov 24 the fallback transformer replaces it, and the rule mechanisms move with it.
+3. The core always ships: the model with and without rules on familiar and unseen repos, plus the rule ablations.
+Owners
+Person
+	Owns
+	Abraham
+	Data, graphs and rules: GREPO loading, the unseen-repo split, the shortlist, co-change links, exporting each repository as tables, AMIE rule mining, the Rules and RuleLinks tables, and rule thresholds. Later the fresh-slice check, figures and the blog post.
+	Annie
+	Models and training: RT on the exported tables, next-function prediction, rule attention (in RT and as a PyG TransformerConv layer), and the fallback transformer if we need it.
+	Owen
+	Loss and evaluation: the Recall@K code, the step loss and the rule-consistency penalty, the ablation runner, significance tests across seeds, subset studies and the rule-violation analysis.
+	
+
+Week by week
+Week
+	Dates
+	Project focus
+	Course deadlines
+	1
+	Sat Oct 24 to Fri Oct 30
+	Literature review, table format, sample repos
+	Homework 2 due Thu Oct 29
+	2
+	Sat Oct 31 to Fri Nov 6
+	Full data as tables, plain RT, first rules mined
+	Colab 3 due Thu Nov 5
+	3
+	Sat Nov 7 to Fri Nov 13
+	Milestone with plain RT numbers, then rule tables and next-function prediction
+	Milestone Tue Nov 10; Homework 3 due Thu Nov 12
+	4
+	Sat Nov 14 to Fri Nov 20
+	Rule attention and the rule penalty
+	Exam Wed Nov 18
+	5
+	Sat Nov 21 to Fri Nov 27
+	RT decision, then the full model and ablations
+	Break Nov 24 and 26
+	6
+	Sat Nov 28 to Fri Dec 4
+	Remaining runs, analysis, figures, blog draft
+	Colab 4 due Tue Dec 1; Colab 5 due Thu Dec 3
+	7
+	Sat Dec 5 to Thu Dec 10
+	Blog post, Colab, submission
+	Final report due Thu Dec 10
+	
+
+Week 1 (Sat Oct 24 to Fri Oct 30): literature review and setup
+Homework 2 is due Thursday, so this week is mostly reading. Each person reads the papers for the part they own and writes a short note per paper: the problem, the method, the result, and what we take from it or do differently. The notes go in one shared doc and become the related-work section of the milestone.
+* Abraham reads the data and rules papers: GREPO, GraphLocator, LogicLoc, FixLocator, AMIE 3.5 and ChatRule. He downloads GREPO, posts a 5-repo sample, and runs AMIE on the sample to see what rules come out.
+* Annie reads the model papers: Relational Transformer, Relational Deep Learning, RelBench and Graphormer, plus the PyG docs for TransformerConv and HGTConv. She sets up the shared repo and the Colab skeleton, and gets RT's released code running on a RelBench example.
+* Owen reads the loss papers: the semantic loss paper (Xu et al. 2018) and Hu et al. 2016 on logic rules. He writes the Recall@K code against the sample.
+* Together, the team agrees on the table format for one repository (Files, Classes, Functions, Contains, Inherits, Calls, CoChange, Rules, RuleLinks, Issues and Picked) and on the labels file. We also run one more search for prior work on rule-consistency training for code localization, and on relational transformers applied to code.
+Done when: the reading notes are in the shared doc, the table format is written down, the sample loads, and both Recall@K and AMIE run on it.
+Week 2 (Sat Oct 31 to Fri Nov 6): data as tables and plain RT
+* Abraham loads the full GREPO data, builds the shortlist, adds co-change links from the git history before each fix if GREPO doesn't include them, and exports each repository as tables. He mines a first set of rules on the training fixes only.
+* Annie trains plain RT (rules off, scoring all functions at once) on the sample, then on the full data.
+* Owen writes the step loss for next-function prediction, including STOP, and the evaluation script for both test sets.
+Done when: plain RT runs end to end and the first rule list exists.
+Week 3 (Sat Nov 7 to Fri Nov 13): milestone, then rule tables
+* Sun Nov 8: internal milestone draft. It covers the problem, the data and processing, the model design, the related work from week 1, and the plain RT numbers. Abraham writes; Annie and Owen add their sections.
+* Tue Nov 10: milestone submitted on Gradescope.
+* Abraham adds the Rules and RuleLinks tables and tunes the confidence and support thresholds on validation.
+* Annie adds next-function prediction: the Picked table and the STOP option.
+* Owen implements the rule-consistency penalty.
+Done when: the milestone is in, RT reads the rule tables, and next-function prediction runs on the sample.
+Week 4 (Sat Nov 14 to Fri Nov 20): rule attention and the rule penalty
+The exam is on Wednesday, so this is a light week.
+* Annie adds the rule attention bias, in RT and as a PyG TransformerConv layer with each rule's confidence as an edge feature.
+* Owen builds the ablation runner and the significance tests across seeds.
+* Abraham checks that co-change rules for unseen repos come from their own git logs, and starts on figures: the pipeline diagram and the data statistics.
+Done when: the full model, with every rule mechanism on, has numbers on the full data.
+Week 5 (Sat Nov 21 to Fri Nov 27): RT decision and main experiments
+* Tue Nov 24, RT decision: if RT isn't training well on code, we move to the fallback transformer and carry the rule mechanisms over.
+* All: run the full model and the ablations on familiar and unseen repos: plain RT, no rule tables, no rule attention, no consistency loss, and picking one function at a time versus scoring all at once.
+* Owen runs the subset studies: single-file versus multi-file fixes, and per repository.
+* Abraham runs the per-rule analysis (which rule types fire most, and on which issues), and the fresh-slice check on newer issues if time allows.
+Done when: every run has results on both test sets.
+Week 6 (Sat Nov 28 to Fri Dec 4): analysis and blog draft
+* Remaining runs and reruns, then experiments freeze on Fri Dec 4.
+* Owen runs the explainability analysis: how often each model's top 10 breaks a rule, and which rule types help most.
+* Annie cleans the Colab so it loads our published graphs and rules and reproduces every number.
+* Abraham writes the first full blog draft with figures and PyG code snippets.
+Done when: the blog draft has every result in it, and the Colab runs top to bottom.
+Week 7 (Sat Dec 5 to Thu Dec 10): finish and submit
+* Each person reviews the blog draft by Sun Dec 6.
+* Publish the processed graphs, mined rules and code, which the course requires for public data.
+* Add documentation to the Colab: a summary at the top, comments on every cell, and descriptions of each class and function.
+* Put the Medium draft in one person's account and get the share-draft link. Do not publish it.
+* Submit Wed Dec 9, with Thu Dec 10 as the buffer.
+Decision points
+* Fri Oct 30: which unseen repos make up the second test set, and how many issues (100 to 200)? Does AMIE find enough rules above confidence 0.5 on the sample? If not, we write the rule types by hand and use AMIE only to score them.
+* Tue Nov 24: do we keep RT, or move to the fallback transformer?
+* Fri Dec 4: experiments freeze. Anything not run by then is left out.
+AI use: drafted with help from Claude (Anthropic).
