@@ -10,3 +10,4 @@ pyyaml
 jupyter
 relbench @ git+https://github.com/stanford-star/relbench
 relational-transformer
+nbstripout  # dev tool: strips notebook outputs on commit (see CONTRIBUTING.md)

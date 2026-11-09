@@ -8,11 +8,12 @@ How the three of us (Abraham, Annie, Owen) keep this repo runnable and our numbe
 git clone https://github.com/Aleewdolphin/cs224w-rule-aware-rt.git
 cd cs224w-rule-aware-rt
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-pip install nbstripout && nbstripout --install --attributes .gitattributes   # strips notebook outputs on commit
+pip install -r requirements.txt                    # includes nbstripout
+nbstripout --install --attributes .gitattributes   # one-time git setup: strips notebook outputs on commit
 ```
 
 - `.venv/` lives in the repo root and is gitignored. Never commit it; everyone builds their own from `requirements.txt`.
+- **After pulling a change to `requirements.txt`, rerun `pip install -r requirements.txt`** (fast: installed packages are skipped). The `nbstripout --install` step only needs to happen once per clone.
 - macOS python.org installs: if the GREPO download fails with `CERTIFICATE_VERIFY_FAILED`, run `"/Applications/Python 3.x/Install Certificates.command"` once.
 - RT (`notebooks/02_rt_colab.ipynb`) needs an L4 or A100 in Colab. The free T4 doesn't work.
 
@@ -46,7 +47,7 @@ pip install nbstripout && nbstripout --install --attributes .gitattributes   # s
 `grepo_relbench.zip` is notebook 01's RelBench export (`data/relbench/`) for every repo we've run, zipped so notebook 02 can use it in Colab. It's a build output: rebuild it, don't edit it.
 
 **Sharing it**
-- One copy lives in Abraham's Drive folder `CS224W/ProjectFiles/`, always named `grepo_relbench.zip` (link: **TBD** until it's shared with the team). Each of us right-clicks the `CS224W` folder → *Organize → Add shortcut* → *My Drive*, so it appears at `MyDrive/CS224W/`. Older builds stay alongside it with a date and commit in the name (e.g. `grepo_relbench_2026-11-08_21ea255.zip`).
+- One copy lives in Abraham's Drive folder `CS224W/ProjectFiles/`, always named `grepo_relbench.zip` ([CS224W folder](https://drive.google.com/drive/folders/1kMwLg0LWHmHySB1Ltxgo89y3FsjGArOZ); ask Abraham for access). Each of us right-clicks the `CS224W` folder → *Organize → Add shortcut* → *My Drive*, so it appears at `MyDrive/CS224W/`. Older builds stay alongside it with a date and commit in the name (e.g. `grepo_relbench_2026-11-08_21ea255.zip`).
 - Notebook 02 then reads `/content/drive/MyDrive/CS224W/ProjectFiles/grepo_relbench.zip` (paths are case-sensitive). Set `USE_DRIVE = True` in its data cell and allow the Drive connection when asked.
 - Without Drive access you can still upload the zip by hand (`USE_DRIVE = False`), but you'll have to do it every session.
 
