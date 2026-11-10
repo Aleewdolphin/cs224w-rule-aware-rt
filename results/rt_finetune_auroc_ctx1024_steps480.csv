@@ -1,0 +1,17 @@
+repo,split,method,AUROC,best_step,train_minutes
+attrs,val,RT-J zero-shot,0.42540031397174255,480,20
+attrs,val,RT-J fine-tuned,0.5279644165358451,480,20
+attrs,test,RT-J zero-shot,0.5825005073051948,480,20
+attrs,test,RT-J fine-tuned,0.6980963372564936,480,20
+dynaconf,val,RT-J zero-shot,0.38037628006668256,480,20
+dynaconf,val,RT-J fine-tuned,0.6990712074303406,480,20
+dynaconf,test,RT-J zero-shot,0.5772901128322815,480,20
+dynaconf,test,RT-J fine-tuned,0.6926754637598012,480,20
+jupyter-ai,val,RT-J zero-shot,0.3171246246246246,480,20
+jupyter-ai,val,RT-J fine-tuned,0.5974099099099099,480,20
+jupyter-ai,test,RT-J zero-shot,0.6277257168844848,480,20
+jupyter-ai,test,RT-J fine-tuned,0.7323860644358275,480,20
+twine,val,RT-J zero-shot,0.6202413069544365,480,20
+twine,val,RT-J fine-tuned,0.5128522182254197,480,20
+twine,test,RT-J zero-shot,0.5776653985339149,480,20
+twine,test,RT-J fine-tuned,0.7135102533172497,480,20
