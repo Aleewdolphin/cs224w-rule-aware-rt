@@ -1,6 +1,6 @@
-# RT-J, how it sees our schema, relations and rules as entities, and fine-tuning (for Annie and Owen)
+# RT-J, how it sees our schema, relations and rules as entities, fine-tuning, and scope (for Annie and Owen)
 
-Abraham, 2026-11-09. Sources: RT-J's model card and `config.json` on Hugging Face (`stanford-star/rt-j`), RT's source (`src/rt/model/net.py` in `stanford-star/relational-transformer`, main branch), our export's `manifest.yaml`, and the papers listed at the end (abstracts and first pages only, not full reads). Nothing here has been run: notebook 02 has not been executed yet.
+Abraham, 2026-11-09. Sources: RT-J's model card and `config.json` on Hugging Face (`stanford-star/rt-j`), RT's source (`src/rt/model/net.py` in `stanford-star/relational-transformer`, main branch), our export's `manifest.yaml`, the GREPO paper and its file listing on ModelScope (`qingpingmomo/Grepo`), our four exports, and the papers listed at the end (abstracts and first pages only, not full reads). Nothing here has been run on a GPU (notebook 02 has not been executed yet); section 5's statistics were computed on CPU from the exports and GREPO's raw files.
 
 ## 1. What notebook 02 runs
 
@@ -108,7 +108,67 @@ Why split: every model gets scored by exactly the same evaluation code, training
 
 **Before any fine-tuning:** fix `rt-time-dtype` and check `same-time-labels` (TODO.md); a leak would make every fine-tuned number look too good.
 
-## 5. Literature
+## 5. Scope: our four repos are small, and the LLM question
+
+### How big the changed sets are
+
+Notebook 01's labels (non-test functions), 543 issues over the four repos:
+
+| | twine | jupyter-ai | dynaconf | attrs | all |
+|---|---|---|---|---|---|
+| changed functions per issue, median | 2 | 3 | 3 | 4 | **3** |
+| mean / 90th percentile / max | 3.7 / 8.5 / 27 | 7.0 / 16 / 94 | 6.8 / 13 / 104 | 7.0 / 17 / 51 | 6.4 / 15 / 104 |
+| issues changing exactly 1 function | 35% | 25% | 29% | 28% | 28% |
+| total size of the changed functions, LOC, median | 47 | 61 | 66 | 109 | **66** |
+| lines the fix changed (added + removed), median | 12 | 14 | 15 | 35 | **17** |
+| same, 90th percentile | 49 | 108 | 97 | 152 | 105 |
+
+Val issues are smaller (median 2 functions, 44% change exactly one) than test issues (median 4).
+
+Consequences:
+
+- **Recall ceilings.** With a median of 3 changed functions, even a perfect ranking scores at most R@1 0.50, R@5 0.83 and R@10 0.93 (val+test), before the shortlist's own cap (coverage 0.847). Show these next to our numbers; R@10 is where there's room.
+- **Small edits inside larger functions** (17 changed lines in 66): RT embeds a function's whole code as one MiniLM vector, cut off at MiniLM's limit, so the edited spot may be in the cut-off part (section 1).
+
+How "lines changed" was measured: GREPO re-versions every function in a touched file, so the version right after the issue is usually an identical copy (median of 6 copies before a real change). The diff is taken against the first later version whose code really changed: usually the fix, sometimes a later commit. Script: not in the repo yet (was run from a scratch file); can be added to notebook 01's stats if useful.
+
+**Possible label noise:** for 808 of 3,500 labelled functions (23%; twine 7%, jupyter-ai 33%, dynaconf 19%, attrs 20%), GREPO records no later code change at all. Either the fix changed something outside the stored code (a decorator, a comment), the lineage is broken, or GREPO's `patch_related_node_ids` marks functions near the patch, not only edited ones. If it's the last, some gold functions are false positives, which hurts every model, jupyter-ai most. Not checked against the real git diffs yet.
+
+### Our repos vs the rest of GREPO
+
+GREPO graph file size on ModelScope (`01_graph_construction/pyggraph/<repo>.timed.pt`; covers every version of every node, so it reflects code size × history):
+
+| repo | graph | rank of 108 |
+|---|---|---|
+| attrs | 12.9 MB | 72 |
+| dynaconf | 7.6 MB | 84 |
+| jupyter-ai | 2.8 MB | 100 |
+| twine | 1.8 MB | 103 |
+| *GREPO median* | *23 MB* | |
+| sphinx, astropy, mypy, matplotlib | 0.2-0.5 GB | top 20 |
+| scipy, astroid, ipython | 20-25 GB | top 3 |
+
+We chose these four because notebook 01 runs on a laptop CPU in about a minute. All four are in the bottom third.
+
+**Fix sizes are the same everywhere.** GREPO's Table 2, over all 47,294 tasks: median 2 changed functions (90th percentile 9), 33 changed lines (90th percentile 320), 2 changed files. So localization is hard because of **repository size** (needle in a haystack), not fix size. On scipy or ipython the haystack is about 1000× twine's.
+
+### Could an LLM just grep these?
+
+On our four repos, probably yes, at least largely.
+
+- GREPO's own LLM baselines are weak at Hit@10 over all functions: LocAgent (Qwen2.5-72B) about 9-12, Agentless (GPT-4o) about 22, GAT 37 (GREPO Table 3). Those agents are dated, though; a current frontier agent with grep would very likely beat them, especially on twine-sized repos.
+- GREPO notes that "a non-trivial fraction of linked issues contain strong localization cues" (function names, tracebacks). Our TF-IDF baseline already reaches R@10 0.41-0.52 on that alone.
+- **Contamination:** twine and attrs are popular, and their fix commits are almost certainly in LLM training data. An LLM may remember the fix instead of finding it. That's a fair argument for evaluating learned models on held-out data, but only if stated plainly.
+
+What this means for us: on twine the 150-candidate shortlist holds almost every function, so graph structure has little left to add. Rules and links should matter most where text matching fails, which is in large repos, and the current four can't show that. The project's claim is **relative** (rule-aware RT vs plain RT vs GATv2 on the same shortlist), so it holds even if an LLM agent scores higher overall. A reviewer will still ask, so the write-up should answer it.
+
+### Suggestions (team decisions)
+
+1. **Add at least two mid-to-large repos** to the main evaluation (e.g. sphinx, pylint, astropy, mypy at 0.1-0.5 GB). Notebook 01 and AMIE should still work on CPU; RT preprocessing and the shortlist get heavier. This also bears on the unseen-repo test set, which isn't chosen yet.
+2. **A cheap LLM baseline for context:** an agent with grep on the repo as it was at the issue's commit, on val+test only (111 issues), scored with Recall@K from its ranked output. Report it next to our models with the contamination caveat.
+3. **Report fix size and repo size per repo** in the data-stats figure (Abraham, week 4), so readers see the easy/hard split.
+
+## 6. Literature
 
 | paper | relevant idea |
 |---|---|
@@ -118,11 +178,14 @@ Why split: every model gets scored by exactly the same evaluation code, training
 | NCRL, Cheng et al., ICLR 2023 ([arXiv 2303.03581](https://arxiv.org/abs/2303.03581)) | Treats a rule body as a composition of relations and learns it with attention; generalizes to larger unseen graphs. |
 | RNNLogic, Qu et al., ICLR 2021 ([arXiv 2010.04029](https://arxiv.org/abs/2010.04029)) | Rule generator and rule-based predictor trained together with EM. |
 | TCRA, Guo et al., ACL Findings 2024 ([paper](https://aclanthology.org/2024.findings-acl.812/)) | Encodes chain-like Horn rules with a "Rule-Transformer" as context for each relation's representation. Close to option A. |
+| GREPO, Wang et al., 2026 (`reading/papers/GREPO_2602.13921.pdf`) | Our dataset: 86 repos, 47,294 tasks; fix sizes (Table 2); LocAgent, Agentless and GNN baselines (Table 3). |
 | RT, Ranjan et al., ICLR 2026 ([arXiv 2510.06377](https://arxiv.org/abs/2510.06377)) | The base model: relational attention over columns, rows and primary-foreign key links. |
 
-## 6. Questions for Annie and Owen
+## 7. Questions for Annie and Owen
 
 1. Plain RT baseline: accept the lost call/inheritance direction, or add role rows (B) to the export for both RT runs?
 2. Rule attention: per-template β_t (proposal) or β computed from the rule row (D)? Could run both as an ablation.
 3. If two-link rules get exported: add `relation_types` / `rule_atoms` (A) at the same time?
 4. Fine-tuning: OK with a new `04_rt_finetune.ipynb` for training, and notebook 02 as the inference/evaluation notebook for every checkpoint?
+5. Scope: add two mid-to-large repos (e.g. sphinx, pylint, astropy, mypy) to the main evaluation, and an LLM-with-grep baseline on val+test? (section 5)
+6. Label noise: check the 23% of gold functions with no recorded code change against real git diffs? (section 5)
