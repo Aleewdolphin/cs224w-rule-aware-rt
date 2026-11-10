@@ -1,6 +1,6 @@
 # Fine-tuned RT against every baseline, and where recall is lost
 
-Abraham, 2026-11-10. For Annie and Owen, and for the milestone write-up. Everything here is recomputed from per-issue results already in `results/` by `scripts/compare_rt_baselines.py` (no GPU; the RT runs are Annie's notebook 04 runs `rt_finetune_{plain,rules}_ctx1024_steps480`). Outputs: `results/rt_vs_baselines*.csv` and `results/recall_loss_by_cause.csv`.
+Abraham, 2026-11-10. For Annie and Owen, and for the milestone write-up. Everything here is recomputed from per-issue results already in `results/` by `scripts/compare_rt_baselines.py` (no GPU; the RT runs are Annie's notebook 04 runs `rt_finetune_{plain,rules}_ctx1024_steps480`). Outputs: `results/rt_vs_baselines*.csv` and `results/recall_loss_by_cause.csv`. The script is a stopgap: it should fold into Owen's evaluator and ablation runner once that exists.
 
 ## Summary
 
