@@ -22,3 +22,5 @@ localprompts/
 
 # external tools (AMIE jar, see CONTRIBUTING.md)
 tools/
+# AMIE facts and raw rule output, rebuilt by notebook 03
+data/amie/
