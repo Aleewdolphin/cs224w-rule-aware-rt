@@ -1,4 +1,4 @@
-# RT-J, how it sees our schema, relations and rules as entities, fine-tuning, and scope (for Annie and Owen)
+# RT-J, how it sees our schema, relations and rules as links, AMIE, fine-tuning, and scope (for Annie and Owen)
 
 Abraham, 2026-11-09. Sources: RT-J's model card and `config.json` on Hugging Face (`stanford-star/rt-j`), RT's source (`src/rt/model/net.py` in `stanford-star/relational-transformer`, main branch), our export's `manifest.yaml`, the GREPO paper and its file listing on ModelScope (`qingpingmomo/Grepo`), our four exports, and the papers listed at the end (abstracts and first pages only, not full reads). Nothing here has been run on a GPU (notebook 02 has not been executed yet); section 5's statistics were computed on CPU from the exports and GREPO's raw files.
 
@@ -76,7 +76,77 @@ What isn't reified yet:
 
 My suggestion: **D** for the rule-aware model (it's in our own code, costs no context, and fixes the direction problem where we need it), **A** if we export two-link rules (open question 2 in `notes/amie_rules.md`), and B/C only if plain RT turns out to need them. Any of these is a change to the proposal's design, so it's Annie's call for the model and Owen's for anything that touches the consistency loss.
 
-## 4. Fine-tuning: recommendation
+### Rules as relational links (derived relations)
+
+A rule `changed(i,g) ∧ body(f,g) ⇒ changed(i,f)` has two parts:
+
+- **The body `body(f,g)` is itself a relation between two functions,** and it doesn't depend on the issue. In database terms it's a view (a join query); materialize it and it's an edge table like `calls`.
+- **The issue part** (`changed(i,g)`, i.e. "g is in the fix") is what the model supplies at prediction time: it's the thing being predicted.
+
+So yes, every rule body can be a relational link. What that link adds depends on the rule's shape:
+
+| shape | example | as a link |
+|---|---|---|
+| one link | `calls(f,g)` | **Nothing new structurally**: it's the existing `calls` table. The rule only adds a confidence (0.26) to it. |
+| chain of two links | `calls(f,h) ∧ calls(h,g)` | A **shortcut edge** f → g that skips h: RT sees it in one hop instead of four (via two `calls` rows and h), and needn't sample h into the context. Same idea as metapath neighbours in heterogeneous GNNs (HAN). |
+| two parallel relations | `overrides(f,g) ∧ sameFile(f,g)` | A **filtered edge**: the intersection of two relations. Often much more confident than either alone (section 4). |
+
+Our current `rule_links` table is **issue × pair**: one row per (issue, f, g, rule) for both functions in the issue's shortlist (365-994 rows per issue). For the five exported one-link rules, those rows repeat edges RT already has in `calls`, `sameClass` etc., plus the issue id and a confidence. An alternative export: **`rule_edges(function_id, other_function_id, rule_id, confidence, valid_from)`**, issue-independent, with `valid_from` the time the body became true. It holds only shortcut and filtered edges (chains, parallel rules), and rule attention and the consistency loss look up the edges among an issue's candidates at prediction time. That's smaller, has no per-issue duplication, and is the natural home for two-link rules. Trade-off: the per-issue table is what the proposal describes, and it makes "which rules fired for this issue" a plain query.
+
+## 4. How AMIE mines rules, and a correction to notebook 03's two-link results
+
+### The algorithm (AMIE, WWW 2013; AMIE+, VLDB J 2015; AMIE 3, ESWC 2020)
+
+**Input:** a set of facts `subject relation object`. Ours: `calls`, `cochange`, `cochangeOften`, `sameFile`, `sameClass`, `overrides`, `usesClass` between function lineages, and `changed(issue, function)` for training issues.
+
+**Rules it looks for (the "language bias"):** one head atom, a body of atoms, **connected** (atoms share variables) and **closed** (every variable appears at least twice). No constants unless `-const`. With `-htr changed` the head is always `changed(?a, ?b)`. Length is counted in atoms, head included (`-maxad`): 3 atoms = `changed(?a,?f)` + one link; 4 atoms = two links, either in a chain or in parallel.
+
+**Search:** a queue, starting from the bare head `changed(?a,?b)`. Repeatedly take a rule and refine it by adding one atom with one of three operators:
+
+| operator | adds | example |
+|---|---|---|
+| dangling atom | an atom with one existing and one **new** variable | `changed(?a,?b) ⇐ changed(?a,?f)` |
+| closing atom | an atom between two **existing** variables | `… ∧ calls(?b,?f)` (now closed) |
+| instantiated atom | an atom with a constant (`-const`, off for us) | `… ∧ sameFile(?b, utils.py)` |
+
+Each refined rule is kept in the queue only if its **support** (number of distinct (a, b) pairs the rule predicts correctly) is at least `-mins` and its **head coverage** (support ÷ number of `changed` facts) at least `-minhc`. That pruning is safe because **adding an atom can only lower support**, never raise it. Confidence can go up or down, so it can't be used to prune the search. A closed rule is **output** if it passes the confidence thresholds and (skyline pruning) its confidence beats every parent it was refined from. A rule with confidence 1 ("perfect") isn't refined further.
+
+**Counting:** support and confidence are join queries over the facts, kept in memory with indexes on every ordering of (subject, relation, object). AMIE 3's contribution is computing them **exactly** and fast (lazy evaluation, query planning, parallel workers), where AMIE+ approximated.
+
+**The two confidences:**
+
+- *Standard* = support ÷ number of (a, b) pairs the body predicts (anything not known is false).
+- *PCA* (partial completeness) counts a prediction (a, b) as wrong only if a has **some** known `changed` fact. Our bodies always contain `changed(?a,?f)`, so every predicted issue has known changed functions and PCA brings nothing; standard is the right measure (as `notes/amie_rules.md` says).
+
+### The correction: the confidence-1.0 rule is a tautology
+
+AMIE lets **different variables bind to the same entity**, and has no option to forbid it (checked against `amie4.0.0.jar -help`). The top pooled rule
+
+```
+changed(?a,?f) ∧ overrides(?i,?b) ∧ overrides(?i,?f)  ⇒  changed(?a,?b)
+```
+
+is satisfied by **?b = ?f**, and then the head is a copy of the body's `changed(?a,?f)`. Recounted without that binding, its support drops from 96 to **0**: all 96 were the tautology. It also wasn't "two overrides of the same parent method", as `notes/amie_rules.md` describes it; the template `overrides^-1 . overrides` means f and g are both **overridden by** the same method h.
+
+Any chain that goes out and back over the same relation (`r . r^-1`, `r^-1 . r`) has this problem. Recount of all 209 pooled two-link rules (it reproduces AMIE's support and body size exactly when the ?b = ?f bindings are kept):
+
+| template | AMIE conf. (support) | without ?b = ?f |
+|---|---|---|
+| `overrides^-1 . overrides` | 1.00 (96) | **0.00 (0)** |
+| `overrides . overrides^-1` | 0.38 (248) | 0.26 (138) |
+| `calls^-1 . calls` | 0.27 (614) | 0.11 (195) |
+| `calls . calls^-1` | 0.24 (1,049) | 0.14 (542) |
+| `calls . calls` | 0.21 (241) | 0.20 (217) |
+
+One-link rules are unaffected (?b = ?f would need a self-loop, and the facts have none), so **the exported `rules` / `rule_links` tables and the rule-propagation results (one-link rules) are correct.** What changes is in `notes/amie_rules.md` and `results/amie_*.csv` (PR #3):
+
+- The pooled count of usable two-link rules at ≥ 0.5 goes from 1 to **0**; the per-repo two-link counts need the same recount.
+- Open question 2 ("the strongest rules … aren't exported") is wrong for the 1.0 rule.
+- **New finding:** the confident two-link rules are the **parallel** ones, which notebook 03 doesn't count as usable because they aren't chains: `overrides(g,f) ∧ sameFile(f,g)` **0.93** (support 56: the fix changes a method g that overrides f in the same file, so the parent f changes too), `overrides(f,g) ∧ sameFile` 0.65 (103: the child changes with its parent), `calls(f,g) ∧ sameFile` 0.37 (285), `calls(f,g) ∧ cochange` 0.31 (134). Here g is the changed function and f the predicted one, as in `notes/amie_rules.md`. Each is a direct link between f and g, so it fits `rule_links` (or `rule_edges`) as easily as a one-link rule.
+
+Fix (pending, on PR #3): recount two-link rules in notebook 03 without bindings where ?b equals the changed function, accept parallel rules as link templates, regenerate the counts and top-rules tables, and correct `notes/amie_rules.md`.
+
+## 5. Fine-tuning: recommendation
 
 Every model the proposal compares except zero-shot RT-J needs training: plain RT fine-tuned (the "no rules" baseline), rule-aware RT, and the ablations. Rule attention (β_t) and the consistency loss only exist during training.
 
@@ -108,7 +178,7 @@ Why split: every model gets scored by exactly the same evaluation code, training
 
 **Before any fine-tuning:** fix `rt-time-dtype` and check `same-time-labels` (TODO.md); a leak would make every fine-tuned number look too good.
 
-## 5. Scope: our four repos are small, and the LLM question
+## 6. Scope: our four repos are small, and the LLM question
 
 ### How big the changed sets are
 
@@ -168,7 +238,7 @@ What this means for us: on twine the 150-candidate shortlist holds almost every 
 2. **A cheap LLM baseline for context:** an agent with grep on the repo as it was at the issue's commit, on val+test only (111 issues), scored with Recall@K from its ranked output. Report it next to our models with the contamination caveat.
 3. **Report fix size and repo size per repo** in the data-stats figure (Abraham, week 4), so readers see the easy/hard split.
 
-## 6. Literature
+## 7. Literature
 
 | paper | relevant idea |
 |---|---|
@@ -178,14 +248,17 @@ What this means for us: on twine the 150-candidate shortlist holds almost every 
 | NCRL, Cheng et al., ICLR 2023 ([arXiv 2303.03581](https://arxiv.org/abs/2303.03581)) | Treats a rule body as a composition of relations and learns it with attention; generalizes to larger unseen graphs. |
 | RNNLogic, Qu et al., ICLR 2021 ([arXiv 2010.04029](https://arxiv.org/abs/2010.04029)) | Rule generator and rule-based predictor trained together with EM. |
 | TCRA, Guo et al., ACL Findings 2024 ([paper](https://aclanthology.org/2024.findings-acl.812/)) | Encodes chain-like Horn rules with a "Rule-Transformer" as context for each relation's representation. Close to option A. |
+| AMIE 3, Lajus, Galárraga, Suchanek, ESWC 2020 (`reading/papers/AMIE3_ESWC2020.pdf`) | The rule miner (section 4): refinement operators, support and head-coverage pruning, exact counting. |
+| HAN, Wang et al., WWW 2019 ([arXiv 1903.07293](https://arxiv.org/abs/1903.07293)) | Metapath-based neighbours in heterogeneous GNNs: the same idea as turning a two-link rule into a shortcut edge. |
 | GREPO, Wang et al., 2026 (`reading/papers/GREPO_2602.13921.pdf`) | Our dataset: 86 repos, 47,294 tasks; fix sizes (Table 2); LocAgent, Agentless and GNN baselines (Table 3). |
 | RT, Ranjan et al., ICLR 2026 ([arXiv 2510.06377](https://arxiv.org/abs/2510.06377)) | The base model: relational attention over columns, rows and primary-foreign key links. |
 
-## 7. Questions for Annie and Owen
+## 8. Questions for Annie and Owen
 
 1. Plain RT baseline: accept the lost call/inheritance direction, or add role rows (B) to the export for both RT runs?
 2. Rule attention: per-template β_t (proposal) or β computed from the rule row (D)? Could run both as an ablation.
 3. If two-link rules get exported: add `relation_types` / `rule_atoms` (A) at the same time?
-4. Fine-tuning: OK with a new `04_rt_finetune.ipynb` for training, and notebook 02 as the inference/evaluation notebook for every checkpoint?
-5. Scope: add two mid-to-large repos (e.g. sphinx, pylint, astropy, mypy) to the main evaluation, and an LLM-with-grep baseline on val+test? (section 5)
-6. Label noise: check the 23% of gold functions with no recorded code change against real git diffs? (section 5)
+4. Fine-tuning (section 5): OK with a new `04_rt_finetune.ipynb` for training, and notebook 02 as the inference/evaluation notebook for every checkpoint?
+5. Scope: add two mid-to-large repos (e.g. sphinx, pylint, astropy, mypy) to the main evaluation, and an LLM-with-grep baseline on val+test? (section 6)
+6. Label noise: check the 23% of gold functions with no recorded code change against real git diffs? (section 6)
+7. AMIE correction (section 4): OK to fix notebook 03 on PR #3 (recount two-link rules without the tautological binding, accept parallel two-relation rules as link templates)? And export issue-independent `rule_edges` instead of, or next to, per-issue `rule_links` (section 3)?
