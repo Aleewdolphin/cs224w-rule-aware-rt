@@ -24,3 +24,8 @@ localprompts/
 tools/
 # AMIE facts and raw rule output, rebuilt by notebook 03
 data/amie/
+
+# Python packaging and tool caches
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
