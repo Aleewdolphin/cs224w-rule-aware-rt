@@ -138,13 +138,14 @@ Any chain that goes out and back over the same relation (`r . r^-1`, `r^-1 . r`)
 | `calls . calls^-1` | 0.24 (1,049) | 0.14 (542) |
 | `calls . calls` | 0.21 (241) | 0.20 (217) |
 
-One-link rules are unaffected (?b = ?f would need a self-loop, and the facts have none), so **the exported `rules` / `rule_links` tables and the rule-propagation results (one-link rules) are correct.** What changes is in `notes/amie_rules.md` and `results/amie_*.csv` (PR #3):
+One-link rules are unaffected (?b = ?f would need a self-loop, and the facts have none), so **the exported `rules` / `rule_links` tables and the rule-propagation results (one-link rules) are correct.**
 
-- The pooled count of usable two-link rules at ≥ 0.5 goes from 1 to **0**; the per-repo two-link counts need the same recount.
-- Open question 2 ("the strongest rules … aren't exported") is wrong for the 1.0 rule.
-- **New finding:** the confident two-link rules are the **parallel** ones, which notebook 03 doesn't count as usable because they aren't chains: `overrides(g,f) ∧ sameFile(f,g)` **0.93** (support 56: the fix changes a method g that overrides f in the same file, so the parent f changes too), `overrides(f,g) ∧ sameFile` 0.65 (103: the child changes with its parent), `calls(f,g) ∧ sameFile` 0.37 (285), `calls(f,g) ∧ cochange` 0.31 (134). Here g is the changed function and f the predicted one, as in `notes/amie_rules.md`. Each is a direct link between f and g, so it fits `rule_links` (or `rule_edges`) as easily as a one-link rule.
+**Fixed in PR #3** (notebook 03 code commit 534b0ca, results c39d11b, notes aca4514). Notebook 03 now recounts every rule from the facts without those bindings, keeps AMIE's numbers as `amie_*` columns, accepts parallel rules as link templates, and gives the same output on every run. What changed:
 
-Fix (pending, on PR #3): recount two-link rules in notebook 03 without bindings where ?b equals the changed function, accept parallel rules as link templates, regenerate the counts and top-rules tables, and correct `notes/amie_rules.md`.
+- Pooled two-link **chains** at ≥ 0.5: 1 → **0**. Per repo: 6 / 4 / 5 / 0 → 2 / 1 / 2 / 0 (twine / jupyter-ai / dynaconf / attrs).
+- Validation still picks the same pooled one-link rules, so the export holds the same rules and links, and propagation and coverage results are unchanged. Export `confidence` is now the exact recount instead of AMIE's 6-decimal rounding (a change below 1e-6), and `rules` gains a `shape` column.
+- `notes/amie_rules.md` has a "Correction" section, corrected counts (one link / chain / parallel) and top-15 tables, and a rewritten open question 2.
+- **New finding:** the confident two-relation rules are the **parallel** ones, which notebook 03 didn't count as usable before because they aren't chains: `overrides(g,f) ∧ sameFile(f,g)` **0.93** (support 56: the fix changes a method g that overrides f in the same file, so the parent f changes too), `overrides(f,g) ∧ sameFile` 0.65 (103: the child changes with its parent), `calls(f,g) ∧ sameFile` 0.37 (285), `calls(f,g) ∧ cochange` 0.31 (134). Here g is the changed function and f the predicted one, as in `notes/amie_rules.md`. Each is a direct link between f and g, so it fits `rule_links` (or `rule_edges`) as easily as a one-link rule. In the pooled count at ≥ 0.5, these parallel rules are the only two-relation rules left (2).
 
 ## 5. Fine-tuning: recommendation
 
@@ -261,4 +262,4 @@ What this means for us: on twine the 150-candidate shortlist holds almost every 
 4. Fine-tuning (section 5): OK with a new `04_rt_finetune.ipynb` for training, and notebook 02 as the inference/evaluation notebook for every checkpoint?
 5. Scope: add two mid-to-large repos (e.g. sphinx, pylint, astropy, mypy) to the main evaluation, and an LLM-with-grep baseline on val+test? (section 6)
 6. Label noise: check the 23% of gold functions with no recorded code change against real git diffs? (section 6)
-7. AMIE correction (section 4): OK to fix notebook 03 on PR #3 (recount two-link rules without the tautological binding, accept parallel two-relation rules as link templates)? And export issue-independent `rule_edges` instead of, or next to, per-issue `rule_links` (section 3)?
+7. Rule export (sections 3 and 4): now that the parallel rules (`overrides & sameFile` 0.93, `calls & sameFile` 0.37) count as usable, export them for RT? And as issue-independent `rule_edges` instead of, or next to, per-issue `rule_links`? (The AMIE recount itself is done, in PR #3.)
