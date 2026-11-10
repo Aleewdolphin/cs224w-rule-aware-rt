@@ -19,3 +19,6 @@ Project grading rubric.txt
 
 # local-only prompts and handoffs (never committed)
 localprompts/
+
+# external tools (AMIE jar, see CONTRIBUTING.md)
+tools/
