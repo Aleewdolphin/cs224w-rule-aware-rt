@@ -13,6 +13,7 @@ CS224W project by Abraham Alappat, Owen Jung and Annie Lee. Given a GitHub issue
 | `notebooks/04_rt_finetune.ipynb` | Colab, A100 or L4 GPU: fine-tunes RT-J on the four repositories' training issues and scores Recall@K against zero-shot RT-J and TF-IDF. `VARIANT = "plain"` uses `grepo_relbench_plain.zip` (notebook 01 only, the plain RT baseline); `"rules"` uses `grepo_relbench.zip` (with notebook 03's rule tables). Built by `scripts/build_04_finetune.py`. |
 | `notes/milestone_annie_draft.md` | Draft of the model and RT sections of the milestone. |
 | `results/`, `figures/` | Baseline results and plots; `results/amie/` holds the mined rule lists, `results/amie_*.csv` and `results/rule_*.csv` the rule counts, rule propagation and coverage. |
+| `notes/rt_vs_baselines.md` | Fine-tuned RT against every baseline with paired tests, and where Recall@10 is lost (K cap, shortlist, ranking). Built by `scripts/compare_rt_baselines.py`. |
 | `notes/annie_meeting_notes.md` | Findings, decisions for the team, paper links and reading guide. |
 | `CS224W Project Plan.txt`, `cs224W_Project_Proposal-3.pdf` | Plan and proposal. |
 
