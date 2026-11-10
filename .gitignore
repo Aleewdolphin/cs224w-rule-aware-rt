@@ -16,3 +16,6 @@ Project grading rubric.txt
 
 # build outputs shared via Google Drive, not git (see CONTRIBUTING.md)
 *.zip
+
+# local-only prompts and handoffs (never committed)
+localprompts/
