@@ -1,6 +1,6 @@
 # Reading: data and rules papers
 
-Abraham's week-1 reading list from the project plan (data, graphs and rules). PDFs are in `reading/papers/`; two couldn't be fetched automatically and are linked for manual download.
+Abraham's week-1 reading list from the project plan (data, graphs and rules). For a short overview of all papers, their code, and a review of AMIE 3.5 / 4.0, see [`OVERVIEW.md`](OVERVIEW.md). PDFs are in `reading/papers/`; two couldn't be fetched automatically and are linked for manual download.
 
 | Paper | Venue | PDF | Why we read it |
 |---|---|---|---|
