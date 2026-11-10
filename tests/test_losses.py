@@ -4,6 +4,7 @@ import math
 import numpy as np
 import pytest
 import torch
+import torch.nn.functional as F
 
 from rule_aware_rt.losses import rule_semantic_loss
 
@@ -254,7 +255,7 @@ from rule_aware_rt.losses import (  # noqa: E402
     PLAIN_RT,
     RT_NO_RULES,
     RT_WITH_RULES,
-    SemanticLossConfig,
+    LossConfig,
     count_semantic_loss,
     semantic_loss,
     semantic_loss_over_issues,
@@ -381,9 +382,9 @@ class TestConfigAndCombinedLoss:
 
     def test_invalid_config(self):
         with pytest.raises(ValueError):
-            SemanticLossConfig(count_weight=-1.0)
+            LossConfig(count_weight=-1.0)
         with pytest.raises(ValueError):
-            SemanticLossConfig(rule_mode="fuzzy")
+            LossConfig(rule_mode="fuzzy")
 
     def test_over_issues_is_mean(self):
         g = torch.Generator().manual_seed(0)
@@ -479,3 +480,113 @@ class TestRuleLinksGlue:
         loss = semantic_loss_over_issues([logits], RT_WITH_RULES, [per_issue[7]])
         loss.backward()
         assert logits.grad[0] < 0 and logits.grad[2] < 0  # both predicted functions are pushed up
+
+
+# ---------------------------------------------------------------------------------------------------
+# Base (task) losses and the full training objective
+# ---------------------------------------------------------------------------------------------------
+
+from rule_aware_rt.losses import (  # noqa: E402
+    TASK_LOSSES,
+    bce_loss,
+    listwise_loss,
+    training_loss,
+    training_loss_over_issues,
+)
+
+
+class TestBaseLosses:
+    def test_bce_matches_torch(self):
+        g = torch.Generator().manual_seed(0)
+        logits = torch.randn(12, generator=g, dtype=torch.float64)
+        labels = (torch.rand(12, generator=g) < 0.3)
+        ref = F.binary_cross_entropy_with_logits(logits, labels.double())
+        assert bce_loss(logits, labels).item() == pytest.approx(ref.item())
+        pw = torch.tensor(5.0, dtype=torch.float64)
+        ref_w = F.binary_cross_entropy_with_logits(logits, labels.double(), pos_weight=pw)
+        assert bce_loss(logits, labels, pos_weight=5.0).item() == pytest.approx(ref_w.item())
+
+    def test_bce_is_the_semantic_loss_of_the_labels(self):
+        # Lemma 4 of Xu et al.: the semantic loss of the full label assignment is the summed cross-entropy
+        p = np.array([0.2, 0.7, 0.4, 0.9])
+        labels = [0, 1, 0, 1]
+        log_p_world = sum(math.log(pi if y else 1 - pi) for pi, y in zip(p, labels, strict=True))
+        assert (len(p) * bce_loss(torch.logit(t(p)), torch.tensor(labels))).item() == pytest.approx(-log_p_world)
+
+    def test_listwise_closed_form(self):
+        logits = t([2.0, 0.5, -1.0, 1.0])
+        labels = torch.tensor([False, True, False, True])
+        sm = torch.softmax(logits, 0)
+        assert listwise_loss(logits, labels).item() == pytest.approx(-math.log(sm[1] + sm[3]))
+
+    def test_listwise_single_gold_is_cross_entropy(self):
+        logits = torch.randn(9, dtype=torch.float64)
+        labels = torch.zeros(9, dtype=torch.bool)
+        labels[4] = True
+        ref = F.cross_entropy(logits[None], torch.tensor([4]))
+        assert listwise_loss(logits, labels).item() == pytest.approx(ref.item())
+
+    def test_listwise_is_shift_invariant_and_bce_is_not(self):
+        logits, labels = torch.randn(6, dtype=torch.float64), torch.tensor([1, 0, 0, 1, 0, 0])
+        assert listwise_loss(logits + 7.0, labels).item() == pytest.approx(listwise_loss(logits, labels).item())
+        assert bce_loss(logits + 7.0, labels).item() != pytest.approx(bce_loss(logits, labels).item())
+
+    def test_listwise_without_gold_in_shortlist_is_zero(self):
+        logits = torch.randn(5, requires_grad=True)
+        loss = listwise_loss(logits, torch.zeros(5, dtype=torch.bool))
+        assert loss.item() == 0.0
+        loss.backward()
+        assert torch.equal(logits.grad, torch.zeros(5))
+
+    def test_listwise_gradient_raises_gold_lowers_others(self):
+        logits = torch.zeros(4, dtype=torch.float64, requires_grad=True)
+        listwise_loss(logits, torch.tensor([0, 1, 0, 0])).backward()
+        assert logits.grad[1] < 0 and (logits.grad[[0, 2, 3]] > 0).all()
+
+    def test_label_shape_mismatch_raises(self):
+        with pytest.raises(ValueError):
+            bce_loss(torch.zeros(3), torch.zeros(4))
+        with pytest.raises(ValueError):
+            listwise_loss(torch.zeros(3), torch.zeros(4))
+
+
+class TestTrainingLoss:
+    def test_all_presets_share_the_baselines_task_loss(self):
+        # baseline and rule variants must differ only in rule terms, so they share one task loss
+        assert PLAIN_RT.task_loss == RT_NO_RULES.task_loss == RT_WITH_RULES.task_loss == "bce"
+
+    def test_plain_rt_is_bce_only(self):
+        logits, labels = torch.randn(7, dtype=torch.float64), torch.tensor([0, 1, 0, 0, 1, 0, 0])
+        assert training_loss(logits, labels, PLAIN_RT).item() == pytest.approx(bce_loss(logits, labels).item())
+
+    def test_no_rules_adds_weighted_count_loss(self):
+        logits, labels = torch.randn(7, dtype=torch.float64), torch.tensor([0, 1, 0, 0, 1, 0, 0])
+        expected = bce_loss(logits, labels) + semantic_loss(logits, RT_NO_RULES)
+        assert training_loss(logits, labels, RT_NO_RULES).item() == pytest.approx(expected.item())
+
+    def test_bce_plus_listwise_is_the_sum(self):
+        logits, labels = torch.randn(7, dtype=torch.float64), torch.tensor([0, 1, 0, 0, 1, 0, 0])
+        cfg = PLAIN_RT.replace(task_loss="bce+listwise")
+        expected = bce_loss(logits, labels) + listwise_loss(logits, labels)
+        assert training_loss(logits, labels, cfg).item() == pytest.approx(expected.item())
+
+    def test_listwise_alone_cannot_feed_semantic_losses(self):
+        # semantic losses read sigmoid(logit) as a probability; only a BCE term calibrates that
+        with pytest.raises(ValueError, match="bce"):
+            LossConfig(task_loss="listwise", count_weight=0.1)
+        assert LossConfig(task_loss="listwise").task_loss == "listwise"
+
+    def test_unknown_task_loss_raises(self):
+        assert "bce" in TASK_LOSSES
+        with pytest.raises(ValueError):
+            LossConfig(task_loss="hinge")
+
+    def test_over_issues_is_mean_and_needs_links_for_rules(self):
+        issues = [torch.randn(n, dtype=torch.float64) for n in (4, 6)]
+        labels = [torch.tensor([0, 1, 0, 0]), torch.tensor([1, 0, 0, 0, 0, 1])]
+        links = [(idx([0]), idx([1]), t([0.4])), (idx([5]), idx([0]), t([0.26]))]
+        per = [training_loss(x, y, RT_WITH_RULES, ln) for x, y, ln in zip(issues, labels, links, strict=True)]
+        got = training_loss_over_issues(issues, labels, RT_WITH_RULES, links)
+        assert got.item() == pytest.approx(torch.stack(per).mean().item())
+        with pytest.raises(ValueError, match="rule links"):
+            training_loss_over_issues(issues, labels, RT_WITH_RULES)

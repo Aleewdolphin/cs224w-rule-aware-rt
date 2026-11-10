@@ -23,6 +23,32 @@ Two semantic losses live in `rule_aware_rt/losses.py`:
 Starting weights are 0.1 for each, inside the paper's tuned range (0.005 to 0.5); tune on validation.
 The rows that use a semantic loss need a training step that scores all of an issue's candidates together; RT's own loop (`rt.train.main`, notebook 04) samples rows independently and has its own fixed loss, so today notebook 04 can run the two `PLAIN_RT` rows only.
 
+## Task loss: is BCE the right loss for the baseline?
+
+The Nov 10 runs (plain and with rule tables) trained with RT's built-in `loss_fn="bce"`: one yes/no question per candidate, averaged.
+Short answer: **keep BCE for the baseline; the semantic losses are add-ons, not replacements; the upgrade worth testing is a listwise term.**
+
+* **BCE already is a semantic loss.**
+  The semantic loss of the constraint "the changed functions are exactly the gold set" is the summed cross-entropy (Lemma 4 of Xu et al.; checked in `tests/test_losses.py`).
+  A semantic loss without labels, like the count loss, says how many functions change, never which, so it cannot replace BCE.
+* **BCE's real weakness is that it is pointwise.**
+  Recall@K ranks an issue's candidates against each other, but BCE never compares them.
+  The Nov 10 results fit this: RT ties TF-IDF on Recall@10 overall (difference −0.024, 95% CI [−0.075, +0.025]) and trails it on one-function issues, where TF-IDF already puts the one changed function first.
+  `listwise_loss` (softmax over the issue's candidates, the proposal's step loss at step 0) trains exactly the comparison Recall@K scores.
+* **Listwise alone breaks the semantic losses.**
+  A softmax ignores shifts of all logits, so after listwise-only training sigmoid(logit) is not a probability, and the semantic losses read it as one.
+  `LossConfig` therefore allows `"bce"`, `"listwise"` (no semantic losses) or `"bce+listwise"`, and rejects semantic losses without a BCE term.
+* **Fairness.**
+  Every preset (`PLAIN_RT`, `RT_NO_RULES`, `RT_WITH_RULES`) uses the same task loss, so the experiment rows differ only in what they add about rules.
+  Whatever we pick must be picked once, on the plain variant and validation Recall@10, before any rule run, and then used for the baseline and every rule variant.
+  The same goes for the count loss: if `RT_NO_RULES` beats `PLAIN_RT` on validation, it joins every row.
+* **Order of work.**
+  1. Milestone: the BCE baseline as run (R@10 0.442).
+  2. A training step that scores whole issues (needed by every loss here except plain BCE, which RT's own loop already runs).
+  3. On the plain variant: `"bce"` vs `"bce+listwise"`, then with and without the count loss; pick on validation.
+  4. Rule variants with the chosen task loss.
+* **Also worth fixing regardless of the loss:** checkpoints are selected on validation AUROC; select on validation Recall@10, the metric we report.
+
 ## How the rule tables feed the rule loss (live since PR #3)
 
 1. Notebook 03 mines rules with AMIE from training fixes only, all of the shape `changed(i,g) ∧ link(f,g) ⇒ changed(i,f)`. The export holds the 5 pooled one-link rules with confidence ≥ 0.1: `overrides^-1` 0.44, `overrides` 0.40, `calls` 0.26, `calls^-1` 0.16, `sameClass` 0.11.

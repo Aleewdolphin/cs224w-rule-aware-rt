@@ -22,6 +22,8 @@ Which function do I call?
     a padded [batch, candidates] torch tensor          batched_recall_at_k(...)      training loops
     raw scores and want a reproducible ranking         rank_by_score(ids, scores)    notebook 01
     a random baseline                                  random_recall_at_k(n, k)      notebook 01
+    the best a perfect reranker of the shortlist gets  ceiling_recall_at_k(...)      every RT report
+    two methods' per-issue recall, to compare them     paired_comparison(a, b)       every RT report
 
 Quick examples:
 
@@ -49,6 +51,8 @@ import torch
 
 __all__ = [
     "batched_recall_at_k",
+    "ceiling_recall_at_k",
+    "paired_comparison",
     "random_recall_at_k",
     "rank_by_score",
     "recall_at_k",
@@ -219,7 +223,64 @@ def batched_recall_at_k(
 
 
 # =====================================================================================================
-# 4. When the AMIE rules arrive: what changes here, and what does not
+# 4. Reporting: the shortlist ceiling, and whether a difference between two methods is real
+# =====================================================================================================
+#
+# Every RT number should be reported next to the shortlist's ceiling, and every claim "A beats B" with a
+# paired comparison over the same issues. With about 111 val+test issues, differences of a few points of
+# Recall@10 are usually noise (Nov 10 runs: baseline RT vs TF-IDF -0.024, 95% CI [-0.075, +0.025]).
+
+def ceiling_recall_at_k(n_gold, n_in_shortlist, k: int):
+    """Recall@K of a PERFECT reranker of the shortlist: min(k, gold in the shortlist) / all gold.
+
+    Works on single numbers or NumPy arrays (one entry per issue); take the mean over issues to report it.
+    Example: 4 changed functions, 2 of them shortlisted -> at most 0.25 at K=1 and 0.5 at K=10.
+    """
+    _check_k(k)
+    n_gold, n_in = np.asarray(n_gold), np.asarray(n_in_shortlist)
+    if (n_gold < 1).any() or (n_in < 0).any() or (n_in > n_gold).any():
+        raise ValueError("need n_gold >= 1 and 0 <= n_in_shortlist <= n_gold")
+    out = np.minimum(k, n_in) / n_gold
+    return float(out) if out.ndim == 0 else out
+
+
+def paired_comparison(a: Sequence[float], b: Sequence[float], n_boot: int = 10_000, seed: int = 0) -> dict:
+    """Compare two methods scored on the SAME issues (e.g. per-issue Recall@10 of RT and of TF-IDF).
+
+    Returns:
+        mean_diff:          mean of (a - b) over issues
+        ci_low, ci_high:    95% bootstrap interval of mean_diff (resampling issues, n_boot times)
+        wins, ties, losses: issues where a is above, equal to, below b
+        wilcoxon_p:         two-sided Wilcoxon signed-rank p-value on the non-tied issues (NaN if all tie)
+        n:                  number of issues
+
+    The interval covers issue-to-issue variation only. Each RT row is one training run, so differences
+    between RT variants also need repeated seeds before they are claimed.
+    """
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    if a.shape != b.shape or a.ndim != 1 or len(a) == 0:
+        raise ValueError("a and b must be non-empty 1-D arrays of equal length (one value per issue)")
+    from scipy.stats import wilcoxon  # local import: only reporting code needs scipy.stats
+
+    d = a - b
+    boot = d[np.random.default_rng(seed).integers(0, len(d), size=(n_boot, len(d)))].mean(axis=1)
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    eps = 1e-12
+    nonzero = d[np.abs(d) > eps]
+    return {
+        "mean_diff": float(d.mean()),
+        "ci_low": float(lo),
+        "ci_high": float(hi),
+        "wins": int((d > eps).sum()),
+        "ties": int((np.abs(d) <= eps).sum()),
+        "losses": int((d < -eps).sum()),
+        "wilcoxon_p": float(wilcoxon(nonzero).pvalue) if len(nonzero) else float("nan"),
+        "n": int(len(d)),
+    }
+
+
+# =====================================================================================================
+# 5. When the AMIE rules arrive: what changes here, and what does not
 # =====================================================================================================
 #
 # Recall@K itself does NOT change. Rules affect how the model scores candidates (rule tables, rule

@@ -1,4 +1,12 @@
-"""LOSSES HUB: every semantic loss in this project lives here. Every model should import it from this file.
+"""LOSSES HUB: every training loss in this project lives here. Every model should import it from this file.
+
+The training objective for one issue is
+
+    loss = task loss (BCE, listwise, or both)  +  count_weight * count loss  +  rule_weight * rule loss
+           -------------------------------        ----------------------------------------------------
+           supervises WHICH functions changed     semantic losses: add what we know about fixes
+
+and LossConfig (section 1) holds every knob. training_loss / training_loss_over_issues compute it.
 
 What is a semantic loss, in one paragraph?
     For one issue, the model gives each shortlisted function a probability p of being changed by the fix.
@@ -17,16 +25,39 @@ baseline architecture is used for task evaluation):
     + rule tables                         "rules"               PLAIN_RT         ablation: tables only
     + rule tables + consistency loss      "rules"               RT_WITH_RULES    full model (with rule attn.)
 
+    All presets share one task loss (BCE), so the rows differ only in what they add about rules.
     Every run reranks the same shortlist and is scored with rule_aware_rt.metrics.
     TF-IDF and zero-shot RT-J still appear in notebooks as reference rows, not as baselines.
 
-THE MENU: which loss can I use in which experiment?
+WHICH TASK LOSS FOR THE BASELINE? (BCE, and why the semantic losses are add-ons, not replacements)
+
+    * BCE is what the Nov 10 baseline ran (RT's built-in loss_fn="bce" in notebook 04), and it is itself
+      a semantic loss: the semantic loss of the constraint "the changed functions are exactly the gold
+      set" is the summed BCE (Lemma 4 of Xu et al.; tested in tests/test_losses.py). So swapping BCE for a
+      semantic loss does not make sense. A semantic loss without labels, like the count loss, only says
+      HOW MANY functions change, never WHICH, so it cannot train the ranking on its own.
+    * BCE's real weakness is that it is pointwise: it scores every candidate on its own, while Recall@K
+      ranks an issue's candidates against each other. listwise_loss fixes that: a softmax over the issue's
+      candidates, minus the log of the probability that lands on a gold function. It is the proposal's
+      step loss at step 0, and it matches what Recall@K rewards.
+    * A softmax ignores shifts of all logits, so after listwise alone sigmoid(logit) is no probability,
+      and the semantic losses (which read sigmoid(logit)) would be meaningless. Hence the three options:
+          "bce"           the baseline as run; works with every semantic loss
+          "listwise"      ranking only; NO semantic losses allowed (LossConfig rejects the combination)
+          "bce+listwise"  ranking-aware and still calibrated; works with every semantic loss
+    * Recommendation: keep "bce" for the milestone baseline (it is what ran, and RT's own training loop
+      supports nothing else). Once we have our own training step that scores whole issues (needed for any
+      loss here except "bce"), compare "bce" against "bce+listwise" on the PLAIN variant by validation
+      Recall@10, BEFORE any rule run, and then use the winner for the baseline AND every rule variant.
+      The count loss likewise: if RT_NO_RULES beats PLAIN_RT on validation, it becomes part of every row.
+
+THE MENU: which semantic loss can I use in which experiment?
 
     function / preset          needs AMIE rules?   RT, no rules      RT, with rules
     -------------------------  ------------------  ----------------  ----------------
     count_semantic_loss        NO                  YES, usable now   yes
     rule_semantic_loss         YES                 no                yes
-    semantic_loss(config)      only if the config  config=           config=
+    training_loss(config)      only if the config  config=           config=
                                turns rules on      RT_NO_RULES       RT_WITH_RULES
 
     * count_semantic_loss  ->  "a fix changes between 1 and 10 of the shortlisted functions".
@@ -36,23 +67,24 @@ THE MENU: which loss can I use in which experiment?
                                notebook 03's `rules` and `rule_links` tables, read with
                                rule_links_by_issue (section 4).
 
-Quick start (one training step):
+Quick start (one training step over a batch of whole issues):
 
-    from rule_aware_rt.losses import RT_NO_RULES, RT_WITH_RULES, rule_links_by_issue, semantic_loss_over_issues
+    from rule_aware_rt.losses import (PLAIN_RT, RT_NO_RULES, RT_WITH_RULES, rule_links_by_issue,
+                                      training_loss_over_issues)
 
-    # RT, no rules (VARIANT "plain"): needs only the logits
-    loss = task_loss + semantic_loss_over_issues(logits_per_issue, RT_NO_RULES)
+    # baseline, or RT with no rules (VARIANT "plain"): logits and 0/1 labels per issue
+    loss = training_loss_over_issues(logits_per_issue, labels_per_issue, PLAIN_RT)      # or RT_NO_RULES
 
-    # RT, with rules (VARIANT "rules"): read the export's rule tables once, then per batch
+    # RT with rules (VARIANT "rules"): read the export's rule tables once, then per batch
     links = rule_links_by_issue(db["rule_links"], db["rules"], db["candidates"], RT_WITH_RULES)
-    loss = task_loss + semantic_loss_over_issues(logits_per_issue, RT_WITH_RULES, [links[i] for i in issue_ids])
+    loss = training_loss_over_issues(logits_per_issue, labels_per_issue, RT_WITH_RULES, [links[i] for i in issue_ids])
 
     # adjust any knob without touching this file
-    cfg = RT_WITH_RULES.replace(rule_weight=0.05, rule_mode="linear", rule_exclude_templates=())
+    cfg = RT_WITH_RULES.replace(task_loss="bce+listwise", rule_weight=0.05, rule_exclude_templates=())
 
-    `task_loss` is the model's own loss (RT's loss on `candidate-changed`, or the step loss). The weights
-    are already inside the config, so do not multiply again. `logits_per_issue[k]` must list issue k's
-    candidates in candidate_id order, the order rule_links_by_issue uses.
+    `logits_per_issue[k]` and `labels_per_issue[k]` must list issue k's candidates in candidate_id order,
+    the order rule_links_by_issue uses. semantic_loss_over_issues gives the semantic part alone, to add to
+    a task loss computed elsewhere.
 
 Ground rules:
     * Do not copy these losses into notebooks; import them. Add new losses here, with tests in tests/.
@@ -131,15 +163,21 @@ __all__ = [
     "PLAIN_RT",
     "RT_NO_RULES",
     "RT_WITH_RULES",
-    "SemanticLossConfig",
+    "TASK_LOSSES",
+    "LossConfig",
+    "bce_loss",
     "count_semantic_loss",
+    "listwise_loss",
     "rule_links_by_issue",
     "rule_links_for_issue",
     "rule_semantic_loss",
     "semantic_loss",
     "semantic_loss_over_issues",
+    "training_loss",
+    "training_loss_over_issues",
 ]
 
+TASK_LOSSES = ("bce", "listwise", "bce+listwise")
 MODES = ("exact", "factorized", "linear")
 REDUCTIONS = ("mean", "sum")
 
@@ -151,12 +189,16 @@ RuleLinks = tuple  # (src, dst, confidence) tensors for one issue: see sections 
 # =====================================================================================================
 
 @dataclass(frozen=True)
-class SemanticLossConfig:
-    """Every adjustable setting of the semantic losses, in one place.
+class LossConfig:
+    """Every adjustable setting of the training loss, in one place.
 
-    A weight of 0 switches that loss off. Weights are starting points inside the range the semantic-loss
-    paper tuned (0.005 to 0.5); tune them on VALIDATION, never on test.
+    A weight of 0 switches that semantic loss off. Weights are starting points inside the range the
+    semantic-loss paper tuned (0.005 to 0.5); tune them on VALIDATION, never on test.
     """
+
+    # --- Task loss: supervises WHICH functions changed (section 1b; see the docstring at the top) ---
+    task_loss: str = "bce"            # "bce" | "listwise" | "bce+listwise"
+    bce_pos_weight: float | None = None  # weight on positives in BCE (about 1 in 20 candidates is positive)
 
     # --- Count loss: works WITHOUT rules ("a fix changes between min_changed and max_changed functions") ---
     count_weight: float = 0.0
@@ -174,8 +216,13 @@ class SemanticLossConfig:
     rule_exclude_templates: tuple[str, ...] = ()  # drop whole templates, e.g. ("sameClass",)
 
     def __post_init__(self):
+        if self.task_loss not in TASK_LOSSES:
+            raise ValueError(f"task_loss must be one of {TASK_LOSSES}, got {self.task_loss!r}")
         if self.count_weight < 0 or self.rule_weight < 0:
             raise ValueError("weights must be >= 0")
+        if "bce" not in self.task_loss and (self.count_weight > 0 or self.rule_weight > 0):
+            raise ValueError("semantic losses read sigmoid(logit) as a probability, which only a bce term "
+                             "calibrates: use task_loss='bce' or 'bce+listwise' with count_weight / rule_weight > 0")
         if self.rule_mode not in MODES:
             raise ValueError(f"rule_mode must be one of {MODES}, got {self.rule_mode!r}")
         if isinstance(self.rule_exclude_templates, str):
@@ -186,25 +233,64 @@ class SemanticLossConfig:
         """True if this config needs rule links. False configs are usable in the RT-no-rules scenario."""
         return self.rule_weight > 0
 
-    def replace(self, **changes) -> SemanticLossConfig:
+    def replace(self, **changes) -> LossConfig:
         """A copy with some settings changed, e.g. RT_WITH_RULES.replace(rule_weight=0.05)."""
         return dataclasses.replace(self, **changes)
 
 
-# The experiment settings (see the table at the top). Change a preset only with the team; for one run,
-# use .replace().
-PLAIN_RT = SemanticLossConfig()                      # no semantic loss: THE BASELINE (and "+ rule tables")
-RT_NO_RULES = SemanticLossConfig(count_weight=0.1)   # USABLE NOW: needs no rules
-RT_WITH_RULES = SemanticLossConfig(                  # needs notebook 03's rule tables
+# The experiment settings (see the table at the top). All use task_loss="bce", the baseline's loss as run.
+# Change a preset only with the team; for one run, use .replace().
+PLAIN_RT = LossConfig()                      # BCE only, no semantic loss: THE BASELINE (and "+ rule tables")
+RT_NO_RULES = LossConfig(count_weight=0.1)   # USABLE NOW: needs no rules
+RT_WITH_RULES = LossConfig(                  # needs notebook 03's rule tables
     count_weight=0.1,
     rule_weight=0.1,
     rule_exclude_templates=("sameClass",),           # see "Open question" in section 0
 )
 
 
+def training_loss(
+    logits: torch.Tensor,
+    labels: torch.Tensor,
+    config: LossConfig,
+    rule_links: RuleLinks | None = None,
+) -> torch.Tensor:
+    """The full training loss for ONE issue: task loss + the semantic losses the config switches on.
+
+    logits:     [n] one logit per shortlisted function of this issue.
+    labels:     [n] 1 where the fix changed that function (the `changed` column of candidate-changed).
+    config:     PLAIN_RT, RT_NO_RULES, RT_WITH_RULES, or your own.
+    rule_links: (src, dst, confidence) for this issue. Required when config.uses_rules, ignored otherwise.
+    """
+    task = logits.to(torch.float64 if logits.dtype == torch.float64 else torch.float32).sum() * 0.0
+    if "bce" in config.task_loss:
+        task = task + bce_loss(logits, labels, pos_weight=config.bce_pos_weight)
+    if "listwise" in config.task_loss:
+        task = task + listwise_loss(logits, labels)
+    return task + semantic_loss(logits, config, rule_links)
+
+
+def training_loss_over_issues(
+    logits_per_issue: Sequence[torch.Tensor],
+    labels_per_issue: Sequence[torch.Tensor],
+    config: LossConfig,
+    rule_links_per_issue: Sequence[RuleLinks] | None = None,
+) -> torch.Tensor:
+    """Mean of `training_loss` over the issues in a batch: what to call .backward() on."""
+    if not logits_per_issue:
+        raise ValueError("no issues in the batch")
+    if not config.uses_rules:
+        rule_links_per_issue = [None] * len(logits_per_issue)
+    elif rule_links_per_issue is None:
+        raise ValueError("this config needs rule links for every issue; use RT_NO_RULES for the no-rules scenario")
+    per_issue = [training_loss(x, y, config, links) for x, y, links
+                 in zip(logits_per_issue, labels_per_issue, rule_links_per_issue, strict=True)]
+    return torch.stack(per_issue).mean()
+
+
 def semantic_loss(
     logits: torch.Tensor,
-    config: SemanticLossConfig,
+    config: LossConfig,
     rule_links: RuleLinks | None = None,
 ) -> torch.Tensor:
     """The weighted semantic loss for ONE issue, as switched on by `config`.
@@ -235,7 +321,7 @@ def semantic_loss(
 
 def semantic_loss_over_issues(
     logits_per_issue: Sequence[torch.Tensor],
-    config: SemanticLossConfig,
+    config: LossConfig,
     rule_links_per_issue: Sequence[RuleLinks] | None = None,
 ) -> torch.Tensor:
     """Mean of `semantic_loss` over the issues in a batch. This is what you add to the task loss.
@@ -252,6 +338,47 @@ def semantic_loss_over_issues(
     per_issue = [semantic_loss(x, config, links)
                  for x, links in zip(logits_per_issue, rule_links_per_issue, strict=True)]
     return torch.stack(per_issue).mean()
+
+
+# =====================================================================================================
+# 1b. TASK LOSSES: supervise WHICH functions changed (see "WHICH TASK LOSS" at the top)
+# =====================================================================================================
+
+def _check_labels(logits: torch.Tensor, labels) -> torch.Tensor:
+    labels = torch.as_tensor(labels, device=logits.device)
+    if logits.dim() != 1 or labels.shape != logits.shape:
+        raise ValueError(f"logits and labels must be 1-D of equal length, got {tuple(logits.shape)} and "
+                         f"{tuple(labels.shape)}")
+    return labels.to(torch.float64 if logits.dtype == torch.float64 else torch.float32)
+
+
+def bce_loss(logits: torch.Tensor, labels: torch.Tensor, pos_weight: float | None = None) -> torch.Tensor:
+    """Binary cross-entropy, averaged over ONE issue's candidates: the baseline's loss.
+
+    Each candidate is a yes/no question on its own. This is the same objective as RT's loss_fn="bce" in
+    notebook 04 (RT averages over the candidates in its batch instead of per issue). `pos_weight` > 1
+    up-weights the rare changed functions.
+    """
+    y = _check_labels(logits, labels)
+    x = logits.to(y.dtype)
+    pw = None if pos_weight is None else torch.tensor(float(pos_weight), dtype=y.dtype, device=x.device)
+    return F.binary_cross_entropy_with_logits(x, y, pos_weight=pw)
+
+
+def listwise_loss(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+    """Listwise loss for ONE issue: -log of the softmax probability that falls on a changed function.
+
+        loss = -log( sum over changed g of exp(s_g) / sum over all candidates c of exp(s_c) )
+
+    The candidates compete with each other, as they do in Recall@K. With one changed function this is
+    ordinary cross-entropy over the shortlist; it is also the proposal's step loss (eq. 4) at step 0,
+    without STOP. An issue whose shortlist holds no changed function gives 0: nothing to learn from it.
+    """
+    y = _check_labels(logits, labels).bool()
+    x = logits.to(torch.float64 if logits.dtype == torch.float64 else torch.float32)
+    if not y.any():
+        return x.sum() * 0.0
+    return torch.logsumexp(x, dim=0) - torch.logsumexp(x[y], dim=0)
 
 
 # =====================================================================================================
@@ -431,7 +558,7 @@ def rule_links_for_issue(
     rules: pd.DataFrame,
     issue_id: int,
     candidate_function_ids: Sequence[int],
-    config: SemanticLossConfig,
+    config: LossConfig,
 ) -> RuleLinks:
     """One issue's rule links as (src, dst, confidence) tensors, in the order of `candidate_function_ids`.
 
@@ -463,7 +590,7 @@ def rule_links_by_issue(
     rule_links: pd.DataFrame,
     rules: pd.DataFrame,
     candidates: pd.DataFrame,
-    config: SemanticLossConfig,
+    config: LossConfig,
 ) -> dict[int, RuleLinks]:
     """`rule_links_for_issue` for every issue of an export at once: {issue_id: (src, dst, confidence)}.
 
@@ -481,7 +608,7 @@ def rule_links_by_issue(
     return out
 
 
-def _filter_rule_links(rule_links: pd.DataFrame, rules: pd.DataFrame, config: SemanticLossConfig) -> pd.DataFrame:
+def _filter_rule_links(rule_links: pd.DataFrame, rules: pd.DataFrame, config: LossConfig) -> pd.DataFrame:
     """Apply the config's template exclusions and minimum confidence."""
     known = set(rules.template)
     unknown = set(config.rule_exclude_templates) - known

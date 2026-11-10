@@ -6,7 +6,7 @@ CS224W project by Abraham Alappat, Owen Jung and Annie Lee. Given a GitHub issue
 
 | path | what |
 |---|---|
-| `rule_aware_rt/` | **The single source of Recall@K (`metrics.py`) and the semantic losses (`losses.py`)**, see below. |
+| `rule_aware_rt/` | **The single source of Recall@K and reporting helpers (`metrics.py`) and of every training loss (`losses.py`)**, see below. |
 | `tests/` | Unit tests (`pytest`): the metrics, brute-force checks of both losses against the semantic-loss paper's Definition 1, the rule-table glue, and a check that the Colab notebooks embed the current package. |
 | `scripts/sync_colab_package.py` | Copies `rule_aware_rt/` into one generated cell of each Colab notebook (02 and 04). Rerun it after changing the package. |
 | `notebooks/01_grepo_pipeline.ipynb` | Data pipeline on one GREPO repository (CPU, about a minute): download, decode the code graph, build issues and labels with a time split, TF-IDF and graph baselines (Recall@K), the shortlist, and export as a RelBench database. Set `GREPO_REPO=<repo>` to run another repository. |
@@ -33,9 +33,9 @@ Team decision (Nov 10): **the only baseline is fine-tuned RT without rules** (no
 
 Every run reranks the same shortlist and is scored with `rule_aware_rt.metrics`. The two `PLAIN_RT` rows run in notebook 04 today. The semantic-loss rows need a training step that scores whole issues together, which RT's own training loop does not do yet.
 
-## Recall@K and the semantic losses: one source
+## Recall@K and the training losses: one source
 
-Every notebook, script and model computes Recall@K and the semantic losses through the `rule_aware_rt` package. `rule_aware_rt/metrics.py` and `rule_aware_rt/losses.py` are the two hubs, written to be read top to bottom. Do not write another copy; if you need something new (for example Hit@K), add it to the package with a test.
+Every notebook, script and model computes Recall@K and its training loss through the `rule_aware_rt` package. `rule_aware_rt/metrics.py` and `rule_aware_rt/losses.py` are the two hubs, written to be read top to bottom. Do not write another copy; if you need something new (for example Hit@K), add it to the package with a test.
 
 | function | use it for |
 |---|---|
@@ -43,10 +43,23 @@ Every notebook, script and model computes Recall@K and the semantic losses throu
 | `recall_at_k_from_labels`, `recall_at_ks_from_labels` | a scored shortlist with 0/1 labels, such as RT on `candidate-changed` (notebooks 02 and 04). Pass `n_gold` so changed functions the shortlist missed still count, and `text_rank` as `tiebreak` |
 | `batched_recall_at_k` | quick torch monitoring during training; report final numbers with the NumPy functions, which break ties deterministically |
 | `rank_by_score`, `random_recall_at_k` | deterministic ranking (ties by id), and the random-ranking expectation |
+| `ceiling_recall_at_k` | the best Recall@K a perfect reranker of the shortlist can reach; report it next to every RT number |
+| `paired_comparison` | whether "A beats B" holds on the same issues: mean difference, 95% bootstrap interval, wins / ties / losses, Wilcoxon p |
 
 Recall@K for an issue is the number of its changed functions in the top K divided by **all** of its changed functions, including any the shortlist missed (proposal eq. 1).
 
-**Semantic losses: which one works in which experiment** (Xu et al. 2018, adapted to soft knowledge)
+**The training loss** is a task loss plus optional semantic losses (Xu et al. 2018, adapted to soft knowledge), all set by one `LossConfig`:
+
+| part | function | what it does |
+|---|---|---|
+| task loss | `bce_loss` | binary cross-entropy per candidate: what the Nov 10 baseline ran (RT's `loss_fn="bce"`), and every preset's default |
+| task loss | `listwise_loss` | softmax over the issue's candidates; matches Recall@K. Use as `task_loss="bce+listwise"` |
+| semantic | `count_semantic_loss` | "a fix changes 1 to 10 shortlisted functions"; needs no rules |
+| semantic | `rule_semantic_loss` | "if g changes, f changes too", per AMIE rule link |
+
+**Is BCE right for the baseline?** Yes for now, and the semantic losses are add-ons, not replacements. BCE is itself the semantic loss of "the changed functions are exactly the gold set", and a semantic loss without labels says how many functions change, never which. BCE's real weakness is that it scores candidates one at a time while Recall@K ranks them against each other; `task_loss="bce+listwise"` adds a ranking term and keeps the probabilities the semantic losses need. Once we train with our own per-issue step, compare `"bce"` and `"bce+listwise"` on the plain variant by validation Recall@10 before any rule run, then use the winner for the baseline and every rule variant. The full reasoning is at the top of `rule_aware_rt/losses.py`.
+
+**Semantic losses: which one works in which experiment**
 
 | loss or preset | needs rule tables? | RT, no rules | RT, with rules |
 |---|---|---|---|
@@ -57,12 +70,13 @@ Recall@K for an issue is the number of its changed functions in the top K divide
 | `RT_WITH_RULES` | yes | | count loss + rule loss (skips `sameClass` links by default) |
 
 ```python
-from rule_aware_rt.losses import RT_NO_RULES, RT_WITH_RULES, rule_links_by_issue, semantic_loss_over_issues
+from rule_aware_rt.losses import PLAIN_RT, RT_NO_RULES, RT_WITH_RULES, rule_links_by_issue, training_loss_over_issues
 
-loss = task_loss + semantic_loss_over_issues(logits_per_issue, RT_NO_RULES)          # VARIANT "plain"
+loss = training_loss_over_issues(logits_per_issue, labels_per_issue, PLAIN_RT)       # the baseline (BCE only)
+loss = training_loss_over_issues(logits_per_issue, labels_per_issue, RT_NO_RULES)    # VARIANT "plain"
 links = rule_links_by_issue(db["rule_links"], db["rules"], db["candidates"], RT_WITH_RULES)
-loss = task_loss + semantic_loss_over_issues(logits_per_issue, RT_WITH_RULES, [links[i] for i in issue_ids])
-cfg = RT_WITH_RULES.replace(rule_weight=0.05, rule_mode="linear", rule_exclude_templates=())
+loss = training_loss_over_issues(logits_per_issue, labels_per_issue, RT_WITH_RULES, [links[i] for i in issue_ids])
+cfg = RT_WITH_RULES.replace(task_loss="bce+listwise", rule_weight=0.05, rule_exclude_templates=())
 ```
 
 `rule_links_by_issue` reads notebook 03's `rules` and `rule_links` tables: a row (f = `function_id`, g = `other_function_id`) means "if the fix changes g, it also changes f". Section 0 of `rule_aware_rt/losses.py` walks through the whole path from AMIE to the loss.

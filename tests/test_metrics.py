@@ -174,3 +174,55 @@ class TestBatchedRecall:
     def test_row_without_gold_is_nan(self):
         out = batched_recall_at_k(torch.zeros(1, 3), torch.zeros(1, 3, dtype=torch.bool), 1)
         assert torch.isnan(out).all()
+
+
+# ---------------------------------------------------------------------------------------------------
+# Reporting helpers: the shortlist ceiling and paired comparisons between two methods
+# ---------------------------------------------------------------------------------------------------
+
+from rule_aware_rt.metrics import ceiling_recall_at_k, paired_comparison  # noqa: E402
+
+
+class TestCeiling:
+    def test_values(self):
+        assert ceiling_recall_at_k(n_gold=4, n_in_shortlist=2, k=1) == 0.25
+        assert ceiling_recall_at_k(n_gold=4, n_in_shortlist=2, k=10) == 0.5
+        assert ceiling_recall_at_k(n_gold=3, n_in_shortlist=3, k=10) == 1.0
+
+    def test_arrays(self):
+        out = ceiling_recall_at_k(np.array([4, 20]), np.array([4, 15]), 10)
+        assert out.tolist() == pytest.approx([1.0, 0.5])
+
+    def test_invalid(self):
+        with pytest.raises(ValueError):
+            ceiling_recall_at_k(2, 3, 10)
+        with pytest.raises(ValueError):
+            ceiling_recall_at_k(0, 0, 10)
+
+
+class TestPairedComparison:
+    def test_identical_methods(self):
+        a = np.array([0.0, 0.5, 1.0, 0.25])
+        out = paired_comparison(a, a)
+        assert out["mean_diff"] == 0 and out["ci_low"] == 0 and out["ci_high"] == 0
+        assert (out["wins"], out["ties"], out["losses"]) == (0, 4, 0)
+        assert np.isnan(out["wilcoxon_p"])
+
+    def test_constant_shift(self):
+        b = np.linspace(0, 0.8, 30)
+        out = paired_comparison(b + 0.1, b)
+        assert out["mean_diff"] == pytest.approx(0.1)
+        assert out["ci_low"] == pytest.approx(0.1) and out["ci_high"] == pytest.approx(0.1)
+        assert out["wins"] == 30 and out["wilcoxon_p"] < 1e-5
+
+    def test_reproducible_and_brackets_the_mean(self):
+        rng = np.random.default_rng(3)
+        a, b = rng.random(111), rng.random(111)
+        x, y = paired_comparison(a, b, seed=0), paired_comparison(a, b, seed=0)
+        assert x == y
+        assert x["ci_low"] <= x["mean_diff"] <= x["ci_high"]
+        assert x["n"] == 111 and x["wins"] + x["ties"] + x["losses"] == 111
+
+    def test_length_mismatch_raises(self):
+        with pytest.raises(ValueError):
+            paired_comparison([0.1, 0.2], [0.1])
