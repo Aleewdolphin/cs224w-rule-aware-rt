@@ -1,0 +1,106 @@
+# To-dos
+
+Open work items. Add your name when you pick one up; delete it (or move it to "Done") when its PR merges. Each item has a severity (**high** / **medium** / **low**) and, where it applies, a marker in the code: search for `TODO(<name>` to find the spot (all markers below are in `notebooks/01_grepo_pipeline.ipynb`).
+
+## Open
+
+### High
+
+- [ ] **Check that RT reads our time columns as datetimes** (owner: Annie/Owen; marker `rt-time-dtype`, notebook 01 cell 17 and notebook 02 cell 9) — **do before trusting any RT number**
+  Notebook 03 writes `rule_links.time` as `datetime64[ns]`; notebook 01's tables are still `[us]`.
+  RT hides future rows (including the fix's new function versions and co-change pairs) per prediction, but only for time columns it reads as datetimes; `db_cutoff=None` only disables an extra global cut. RT's Rust sampler asserts nanosecond datetimes, and our exports write `datetime64[us]` (pandas 3; Annie's zip too). If preprocessing treats a column as "no timestamp", its rows are "visible from every seed time", i.e. everything leaks. Notebook 02 prints the preprocessing log only on failure, so the warning would be hidden: print it always and check for that message, or cast time columns to `datetime64[ns]` in the export.
+
+### Medium
+
+- [ ] **RuleLinks are dominated by same-class links** (owner: Abraham; notebook 03 section 9)
+  At the validation-chosen setting (pooled rules, one link, confidence >= 0.1) each issue has 365-994 rule links, and `sameClass` (confidence 0.11) makes up 80-90% of them; RT already sees class membership through `functions.class_id`. Decide with Annie/Owen whether rule attention and the consistency loss should use all links (each carries `confidence`, so they can filter) or whether the export should drop dense, low-confidence templates. Revisit the threshold once RT's own validation score can tune it.
+
+- [ ] **Two-relation rules are mined but not exported** (owner: Abraham; notebook 03 sections 5 and 9)
+  The strongest rules combine two relations between f and g (*parallel* rules): `overrides^-1 & sameFile` (0.93, support 56), `overrides & sameFile` (0.65), `calls & sameFile` (0.37), `calls & cochange` (0.31). Chains through a third function are weaker after the recount (`overrides . overrides^-1` 0.26, `calls . calls` 0.20). The rule-propagation baseline picked one-link rules on validation, so the export has only those. Try exporting the two-relation rules above about 0.2 for RT, where the per-template attention weight can down-weight them instead of a fixed formula. (An earlier version cited `overrides^-1 . overrides` at 1.0: a tautology from AMIE binding f = g, fixed in notebook 03 by recounting; see `notes/amie_rules.md`.)
+
+- [ ] **IDF is fitted on every function version** (owner: Annie/Owen; marker `idf-versions`, cell 10)
+  Includes future versions (mild leakage, no labels), and about 85% of versions are unchanged copies from file touches, so tokens in often-touched files get down-weighted. Try fitting on one version per lineage, or only on versions with real code changes (same root cause as co-change: use `modified` / lineage consistently).
+
+- [ ] **Per-issue queries + rank fusion for multi-issue PRs** (owner: unassigned; marker `fusion`, cell 8)
+  About 20–28% of PRs link several issues (a few link 10–25). We currently join their texts into one query (`pr_issue_text`), which dilutes each issue under TF-IDF. Instead: one query row per issue, then fuse the rankings per PR with RRF, CombSUM, CombMAX or round-robin. Compare against join on all repos, overall and on multi-issue PRs only. Needs changes to the text baseline (section 4) and the RelBench export. Also decide whether to cap or exclude PRs that link more than about 5 issues.
+
+- [ ] **Shortlist neighbours cost coverage vs. plain top-N text** (owner: Annie/Owen; marker `shortlist-vs-text`, cell 14)
+  After the co-change fix (`modified`), val+test coverage of top 50 + call/co-change neighbours vs. the same number of top TF-IDF matches: jupyter-ai 0.76 vs 0.81, attrs 0.94 vs 0.89, dynaconf 0.77 vs 0.67, twine 1.00 vs 1.00 (`results/combined_shortlist_coverage.csv`; before the fix: 0.82/0.87, 0.86/0.87, 0.75/0.67). Pooled over the 111 val+test issues: 0.847 vs 0.825, so neighbours now win overall but still lose on jupyter-ai, whose shortlists shrank (test 148 -> 114 functions) because real co-change links are sparser. Notebook 03 also reports coverage when rule links pick the neighbours. **Changes results, so it needs review.**
+
+- [ ] **Shortlist neighbours are ordered by their own text score** (owner: Annie/Owen; marker `neighbour-order`, cell 14)
+  The graph expansion should catch functions text misses, but sorting neighbours by text score puts exactly those last (a function co-changed with 5 top-50 functions loses to one with a single weak link and a slightly better text score). Order by link strength instead (number or weight of links into the top 50). Likely part of why the shortlist loses to top-N text; do together with `shortlist-vs-text`.
+
+- [ ] **Labels at the same timestamp may leak into RT's context** (owner: Annie/Owen; marker `same-time-labels`, cell 17)
+  All candidates of an issue share its timestamp. If RT shows context rows with time <= the prediction's time (not <), labels of the same issue's other candidates could be visible. Test empirically: flip context labels and check whether predictions move. Related: `split-by-fix-time` (train fixes landing after val/test issues are filed).
+
+- [ ] **Superseded versions look current in the export** (owner: Annie/Owen; marker `superseded-versions`, cell 17)
+  About 90% of `functions` rows (jupyter-ai) are superseded by a newer row, and with no end time RT can't tell which version is current at the issue's time. Export only versions with real code changes (`modified`), shrinking the tables about 6-10x. Same root cause as `cochange-modified`.
+
+### Low
+
+- [ ] **Rerunning notebook 01 drops a repo's rule tables** (owner: Abraham; notebook 03)
+  01 rewrites `manifest.yaml` and `db/`, so `rules` / `rule_links` disappear until 03 runs again over all repos. Fine while 01 and 03 always run together (CONTRIBUTING rebuild loop); fold into the driver script (`run_repos.sh` item below).
+
+- [ ] **Script to run notebook 01 over all repos** (owner: Annie, data pipeline; suggested file `scripts/run_repos.sh`)
+  The notebook handles one repo per run (`GREPO_REPO`), and the per-repo runs, `notebooks/runs/*.ipynb` and the zip were made by hand. A driver script would: run 01 for each repo given (default: twine, jupyter-ai, dynaconf, attrs) with `jupyter nbconvert --execute --output-dir notebooks/runs --output <repo>.ipynb`; keep going if one repo fails and list failures at the end; optionally build `data/grepo_relbench.zip`. Loop around the notebook rather than inside it (cells share globals; memory; per-repo failures). Then point the rebuild loop in CONTRIBUTING.md at the script. Papermill is an alternative to the env var.
+
+- [ ] **Commit the notebook that combines results across repos** (owner: Annie/Owen; no marker, see cell 0)
+  Whatever produced `combined_shortlist_coverage.csv` and the pooled 93-issue table isn't in the repo.
+
+- [ ] **Commit the edge-type decoding check** (owner: Annie/Owen; see cell 4)
+  The `EDGE_TYPES` mapping has no evidence in the repo. Add a short cell that matches each edge type against the `contain` / `call` / `superclasses` / `previous` columns (about 15 lines).
+
+- [ ] **Partial downloads are silently reused** (owner: Annie/Owen; marker `partial-download`, cell 3)
+  Download to a temp file and rename when complete. Matters when adding repos (possibly what happened with tox).
+
+- [ ] **`is_test` regex misses `*-test` packages** (owner: Annie/Owen; marker `test-regex`, cell 5)
+  e.g. `jupyter-ai-test/`. For every new repo, list unflagged paths containing "test".
+
+- [ ] **Commit-index assert** (owner: Annie/Owen; marker `commit-assert`, cell 5)
+  Also check `end`; use a `{sha: index}` dict instead of `list.index` (too slow for large repos).
+
+- [ ] **Split by filing time, not fix time** (owner: Annie/Owen; marker `split-by-fix-time`, cell 8)
+  A train issue's fix can land after val/test issues are filed. Harmless for the baselines; check together with the RT leakage question (`db_cutoff=None`) before RT uses train labels as context.
+
+- [ ] **Zero-score ties ordered by node id** (owner: Annie/Owen; marker `zero-ties`, cell 10)
+  Functions with no shared tokens are ranked oldest first. Consider random tie-breaking with a fixed seed.
+
+- [ ] **Function -> class call edges (instantiations) as a link type** (owner: Annie/Owen; marker `calls-instantiation`, cell 12)
+  The calls link keeps only function -> function edges; 691 of 4,867 call edges on twine are function -> class (e.g. `_make_package -> PackageFile`). Try them as a separate link. Note the export shows the same pattern: on jupyter-ai, `calls` (function -> function) has 1,017 rows vs. 10,065 in `instantiates` (function -> class), so GREPO seems to resolve many method calls to the class.
+
+- [ ] **Sibling links are very dense** (owner: Annie/Owen; marker `dense-siblings`, cell 12)
+  47,815 sibling links on twine; the neighbour mean averages over whole files. Try same-class only, or weighting by 1/sibling count.
+
+- [ ] **Shortlist links don't match the evidence** (owner: Annie/Owen; marker `shortlist-links`, cell 14)
+  The shortlist uses calls + co-change and no siblings; the section 5 grid search picked calls = 0, siblings = 0.25, co-change = 1.0. Ranking usefulness isn't coverage usefulness, so measure coverage per link type and choose from that.
+
+- [ ] **Duplicate rows in `<repo>_per_issue.csv` after interactive re-runs** (owner: Annie/Owen; marker `per-issue-dupes`, cell 15)
+  `per_issue` is a global list appended by every `evaluate()` call. Clean top-to-bottom runs are fine; re-running cell 10 or 12 duplicates rows. Drop duplicates on (issue_key, method) before saving.
+
+## For the write-up
+
+Not code changes; things the report has to say.
+
+- **Scope of the task:** we evaluate PRs whose fix edits at least one existing non-test function. About half of PRs only add code (twine: 199 PRs → 101 with changed nodes → 86 with changed non-test functions).
+- **One example = one PR.** Labels are everything the PR changed; when a PR links several issues, their texts are joined.
+- **Split:** by the commit the issue was filed at, 80/10/10, separately within each repo.
+- **Function text** for TF-IDF is path + qualified name + the first 4,000 characters of code.
+- **Small evaluation sets:** 9–16 issues per split per repo; pool across repos and report confidence intervals.
+
+- **Coverage caps RT's Recall.** RT only scores the shortlist, and Recall divides by all changed functions, so RT's Recall can't exceed shortlist coverage (jupyter-ai test about 0.80). Report coverage next to every RT number, ideally also Recall among covered functions.
+
+- **RT gets TF-IDF as an input.** The `candidates` table carries `text_score` and `text_rank`, so "RT beats TF-IDF" means RT improves on TF-IDF. Say so, and ideally add an ablation without those columns.
+
+- **Rules (notebook 03).** Mined with AMIE 4.0.0 (cite AMIE 3, ESWC 2020; the proposal says 3.5, footnote it). We filter on *standard* confidence: each training issue's set of changed functions is complete, so PCA confidence's open-world assumption doesn't apply. AMIE 4.0 needs `-enstd` to compute it, and `-minis 1 -minc 0` so small repos and low-confidence rules aren't dropped by its defaults.
+- **Self-support.** A training fix co-changes its own functions, so naive mining lets each label support its own co-change rule: `cochangeOften` confidence 0.140 with those facts vs 0.068 without (support 859 vs 221). We drop facts between two changed functions of an issue that appear after the issue was filed.
+- **How many rules clear 0.5 (Oct 30 decision).** One-link rules: none, pooled or per repo, except one on dynaconf (the strongest pooled is `overrides`, 0.44). Two-relation rules: no chain (after recounting without AMIE's f = g bindings, which had made `overrides^-1 . overrides` look like 1.0), and two pooled *parallel* rules, both about overriding methods in the same file (0.93, 0.65). So AMIE finds few confident rules, which supports the plan's fallback: hand-written rule types, scored by AMIE.
+- **Rule propagation does not beat TF-IDF on test.** Pooled val+test: val R@10 0.558 vs 0.524 (TF-IDF), test 0.407 vs 0.407; graph smoothing from 01 is better on test (0.424). The plain sum over rules (lambda = 1) hurts (val R@10 0.22 at low thresholds) because dense rules swamp the text score.
+
+## Questions for the team
+
+- **Metric:** Recall@K only, or Hit@K too? (Hit@K is one line from the per-issue CSVs.)
+
+## Done
+
+- [x] **Co-change should use real code changes, not new versions** (owner: Abraham; was `cochange-modified`, high)
+  Co-change now uses GREPO's `modified` flag. Effect on val/test (old -> new R@10 of TF-IDF + graph smoothing): twine test 0.610 -> 0.636, jupyter-ai val 0.462 -> 0.431 / test 0.227 -> 0.245, dynaconf val 0.326 -> 0.406 / test 0.259 -> 0.297, attrs unchanged (the grid search picks no graph term). Mass-refactor cutoff now skips 1-13 commits per repo instead of 110 of 278 on jupyter-ai.

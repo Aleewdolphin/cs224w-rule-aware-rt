@@ -1,0 +1,11 @@
+rule,template,support,head_coverage,std_confidence,body_size,amie_support,amie_std_confidence,amie_body_size,n_links,shape,description
+?i changed ?g  ?f overrides ?g  => ?i changed ?f,overrides,37,0.0418552036199095,0.74,50,37,0.74,50,1,one link,"If the fix changes g, and f overrides g, it also changes f."
+?i changed ?g  ?g overrides ?f  => ?i changed ?f,overrides^-1,26,0.029411764705882353,0.4,65,26,0.4,65,1,one link,"If the fix changes g, and g overrides f, it also changes f."
+?i changed ?g  ?f calls ?g  => ?i changed ?f,calls,168,0.19004524886877827,0.21733505821474774,773,168,0.217335,773,1,one link,"If the fix changes g, and f calls g, it also changes f."
+?i changed ?g  ?g calls ?f  => ?i changed ?f,calls^-1,122,0.13800904977375567,0.18345864661654135,665,122,0.183459,665,1,one link,"If the fix changes g, and g calls f, it also changes f."
+?i changed ?g  ?f cochangeOften ?g  => ?i changed ?f,cochangeOften,91,0.10294117647058823,0.12569060773480664,724,91,0.125691,724,1,one link,"If the fix changes g, and f and g changed together in 3 or more earlier commits, it also changes f."
+?i changed ?g  ?f sameFile ?g  => ?i changed ?f,sameFile,713,0.8065610859728507,0.08757062146892655,8142,713,0.087571,8142,1,one link,"If the fix changes g, and f and g are in the same file, it also changes f."
+?i changed ?g  ?f sameClass ?g  => ?i changed ?f,sameClass,378,0.4276018099547511,0.07534383097468607,5017,378,0.075344,5017,1,one link,"If the fix changes g, and f and g are methods of the same class, it also changes f."
+?i changed ?g  ?f cochange ?g  => ?i changed ?f,cochange,413,0.4671945701357466,0.06816306321175111,6059,413,0.068163,6059,1,one link,"If the fix changes g, and f and g changed together in an earlier commit, it also changes f."
+?i changed ?g  ?f usesClass ?g  => ?i changed ?f,usesClass,335,0.37895927601809953,0.06615323854660347,5064,335,0.066153,5064,1,one link,"If the fix changes g, and f uses the class that defines g, it also changes f."
+?i changed ?g  ?g usesClass ?f  => ?i changed ?f,usesClass^-1,341,0.38574660633484165,0.05364165486864873,6357,341,0.053642,6357,1,one link,"If the fix changes g, and g uses the class that defines f, it also changes f."

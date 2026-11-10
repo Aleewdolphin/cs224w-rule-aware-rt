@@ -1,5 +1,5 @@
 repo,n_candidates,shortlist_size,cov_text50,cov_shortlist,cov_text_same_size
-attrs,196.0,121.9,0.29,0.66,0.68
-dynaconf,2341.48,147.87,0.2,0.6,0.4
-jupyter-ai,332.71,149.77,0.22,0.47,0.5
-twine,96.39,94.72,0.78,1.0,1.0
+attrs,193.68,130.86,0.76,0.94,0.89
+dynaconf,1862.74,147.87,0.52,0.77,0.67
+jupyter-ai,306.76,124.79,0.62,0.76,0.81
+twine,96.42,93.95,0.94,1.0,1.0
