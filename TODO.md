@@ -34,6 +34,9 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 ### Low
 
+- [ ] **Script to run notebook 01 over all repos** (owner: Annie, data pipeline; suggested file `scripts/run_repos.sh`)
+  The notebook handles one repo per run (`GREPO_REPO`), and the per-repo runs, `notebooks/runs/*.ipynb` and the zip were made by hand. A driver script would: run 01 for each repo given (default: twine, jupyter-ai, dynaconf, attrs) with `jupyter nbconvert --execute --output-dir notebooks/runs --output <repo>.ipynb`; keep going if one repo fails and list failures at the end; optionally build `data/grepo_relbench.zip`. Loop around the notebook rather than inside it (cells share globals; memory; per-repo failures). Then point the rebuild loop in CONTRIBUTING.md at the script. Papermill is an alternative to the env var.
+
 - [ ] **Commit the notebook that combines results across repos** (owner: Annie/Owen; no marker, see cell 0)
   Whatever produced `combined_shortlist_coverage.csv` and the pooled 93-issue table isn't in the repo.
 
