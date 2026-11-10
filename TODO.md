@@ -6,11 +6,16 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 ### High
 
-- [ ] **Check that RT reads our time columns as datetimes** (owner: Annie/Owen; marker `rt-time-dtype`, notebook 01 cell 17 and notebook 02 cell 9) — **do before trusting any RT number**
-  Notebook 03 writes `rule_links.time` as `datetime64[ns]`; notebook 01's tables are still `[us]`.
-  RT hides future rows (including the fix's new function versions and co-change pairs) per prediction, but only for time columns it reads as datetimes; `db_cutoff=None` only disables an extra global cut. RT's Rust sampler asserts nanosecond datetimes, and our exports write `datetime64[us]` (pandas 3; Annie's zip too). If preprocessing treats a column as "no timestamp", its rows are "visible from every seed time", i.e. everything leaks. Notebook 02 prints the preprocessing log only on failure, so the warning would be hidden: print it always and check for that message, or cast time columns to `datetime64[ns]` in the export.
+- [ ] **Fuse RT and TF-IDF rankings** (owner: Annie; notebook 04 section 5)
+  Fine-tuned RT (Recall@10 0.442) and TF-IDF (0.465) win on different repositories (RT on jupyter-ai test and dynaconf / attrs validation), so reciprocal rank fusion (k = 60) of the two rankings is the cheapest way to beat TF-IDF for the milestone. Needs the per-candidate predictions saved, which notebook 04 doesn't do yet.
 
 ### Medium
+
+- [ ] **Choose RT checkpoints by validation Recall@10, not AUROC** (owner: Annie; notebook 04 section 4)
+  AUROC rewards ranking all candidates of all issues, Recall@10 only each issue's top 10, and the two disagree (jupyter-ai test: AUROC 0.68 with rules vs 0.60 plain, Recall@10 0.298 vs 0.314). Also train longer: the rules run's best checkpoint was its last step (480).
+
+- [ ] **Rule tables alone don't change pooled Recall@10** (owner: Abraham/Owen; notebook 03 section 9, notebook 04 `VARIANT = "rules"`)
+  0.438 with rules vs 0.442 plain on 111 issues (one run each, within noise); twine improves (test 0.389 -> 0.492), attrs drops (0.570 -> 0.505). Likely the dense `sameClass` links (next item) crowding the 1024-cell context. Try exporting without `sameClass`, and with the two-relation rules, then rerun 04.
 
 - [ ] **RuleLinks are dominated by same-class links** (owner: Abraham; notebook 03 section 9)
   At the validation-chosen setting (pooled rules, one link, confidence >= 0.1) each issue has 365-994 rule links, and `sameClass` (confidence 0.11) makes up 80-90% of them; RT already sees class membership through `functions.class_id`. Decide with Annie/Owen whether rule attention and the consistency loss should use all links (each carries `confidence`, so they can filter) or whether the export should drop dense, low-confidence templates. Revisit the threshold once RT's own validation score can tune it.
@@ -96,11 +101,23 @@ Not code changes; things the report has to say.
 - **How many rules clear 0.5 (Oct 30 decision).** One-link rules: none, pooled or per repo, except one on dynaconf (the strongest pooled is `overrides`, 0.44). Two-relation rules: no chain (after recounting without AMIE's f = g bindings, which had made `overrides^-1 . overrides` look like 1.0), and two pooled *parallel* rules, both about overriding methods in the same file (0.93, 0.65). So AMIE finds few confident rules, which supports the plan's fallback: hand-written rule types, scored by AMIE.
 - **Rule propagation does not beat TF-IDF on test.** Pooled val+test: val R@10 0.558 vs 0.524 (TF-IDF), test 0.407 vs 0.407; graph smoothing from 01 is better on test (0.424). The plain sum over rules (lambda = 1) hurts (val R@10 0.22 at low thresholds) because dense rules swamp the text score.
 
+## Please double-check (Nov 10 RT runs)
+
+- **GPU and step counts.** Both runs are named `ctx1024_steps480`, but the plain run was on an L4 (Colab assigned it despite selecting A100) and its best checkpoint was step 280; confirm it ran all 480 steps before comparing it with the rules run (best step 480).
+- **Rules zip provenance.** `grepo_relbench.zip` was rebuilt by Annie on Nov 9 from commit `32acd2f` (01 on all four repos, then 03); `results/amie*` and `results/rule_*` regenerated unchanged. The `grepo_relbench.zip` in Drive's `CS224W/ProjectFiles/` should be this build (24.0 MB), not the pre-fix export with the same name.
+- **Zero-shot RT changed between the two runs** (Recall@10 0.255 plain vs 0.227 rules) although the model is the same, which is expected because it reads the rule tables; worth a look if anyone sees it differently.
+
 ## Questions for the team
 
 - **Metric:** Recall@K only, or Hit@K too? (Hit@K is one line from the per-issue CSVs.)
 
 ## Done
+
+- [x] **Check that RT reads our time columns as datetimes** (owner: Annie; was `rt-time-dtype`, high)
+  RT's preprocessing log for the fixed export shows column statistics computed "from 69/85 rows up to val_timestamp" and no "no timestamp" warning, so the `datetime64[us]` columns are read as times and future rows stay hidden. Casting to `[ns]` is no longer needed for correctness.
+
+- [x] **Fine-tune plain RT and RT with rule tables** (owner: Annie; notebook 04)
+  On 111 val+test issues, Recall@1/5/10: plain 0.105 / 0.303 / 0.442, with rule tables 0.104 / 0.293 / 0.438, TF-IDF 0.125 / 0.365 / 0.465, zero-shot 0.038 / 0.170 / 0.255. CSVs in `results/rt_finetune_{plain,rules}_ctx1024_steps480.csv`; write-up in `notes/milestone_annie_draft.md`.
 
 - [x] **Co-change should use real code changes, not new versions** (owner: Abraham; was `cochange-modified`, high)
   Co-change now uses GREPO's `modified` flag. Effect on val/test (old -> new R@10 of TF-IDF + graph smoothing): twine test 0.610 -> 0.636, jupyter-ai val 0.462 -> 0.431 / test 0.227 -> 0.245, dynaconf val 0.326 -> 0.406 / test 0.259 -> 0.297, attrs unchanged (the grid search picks no graph term). Mass-refactor cutoff now skips 1-13 commits per repo instead of 110 of 278 on jupyter-ai.
