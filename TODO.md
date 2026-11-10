@@ -9,6 +9,9 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [ ] **Co-change should use real code changes, not new versions** (owner: Annie/Owen; marker `cochange-modified`, cell 12)
   GREPO gives every function in a touched file a new version; 82% (twine) / 89% (jupyter-ai) of new function versions have identical code. Co-change currently uses `has_prev` ("got a new version"), so it mostly means "same file touched" and overlaps with siblings, and the >30-functions cutoff skips 110 of 278 jupyter-ai commits because of large files rather than mass refactors. GREPO's `modified` column matches real code changes exactly: switch to it, re-run, and compare. Affects the graph baseline, the shortlist, the RelBench `cochange` table and later AMIE rules. **Changes results, so it needs review.**
 
+- [ ] **Check that RT reads our time columns as datetimes** (owner: Annie/Owen; marker `rt-time-dtype`, notebook 01 cell 17 and notebook 02 cell 9) — **do before trusting any RT number**
+  RT hides future rows (including the fix's new function versions and co-change pairs) per prediction, but only for time columns it reads as datetimes; `db_cutoff=None` only disables an extra global cut. RT's Rust sampler asserts nanosecond datetimes, and our exports write `datetime64[us]` (pandas 3; Annie's zip too). If preprocessing treats a column as "no timestamp", its rows are "visible from every seed time", i.e. everything leaks. Notebook 02 prints the preprocessing log only on failure, so the warning would be hidden: print it always and check for that message, or cast time columns to `datetime64[ns]` in the export.
+
 ### Medium
 
 - [ ] **IDF is fitted on every function version** (owner: Annie/Owen; marker `idf-versions`, cell 10)
@@ -22,6 +25,12 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 - [ ] **Shortlist neighbours are ordered by their own text score** (owner: Annie/Owen; marker `neighbour-order`, cell 14)
   The graph expansion should catch functions text misses, but sorting neighbours by text score puts exactly those last (a function co-changed with 5 top-50 functions loses to one with a single weak link and a slightly better text score). Order by link strength instead (number or weight of links into the top 50). Likely part of why the shortlist loses to top-N text; do together with `shortlist-vs-text`.
+
+- [ ] **Labels at the same timestamp may leak into RT's context** (owner: Annie/Owen; marker `same-time-labels`, cell 17)
+  All candidates of an issue share its timestamp. If RT shows context rows with time <= the prediction's time (not <), labels of the same issue's other candidates could be visible. Test empirically: flip context labels and check whether predictions move. Related: `split-by-fix-time` (train fixes landing after val/test issues are filed).
+
+- [ ] **Superseded versions look current in the export** (owner: Annie/Owen; marker `superseded-versions`, cell 17)
+  About 90% of `functions` rows (jupyter-ai) are superseded by a newer row, and with no end time RT can't tell which version is current at the issue's time. Export only versions with real code changes (`modified`), shrinking the tables about 6-10x. Same root cause as `cochange-modified`.
 
 ### Low
 
@@ -47,7 +56,7 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
   Functions with no shared tokens are ranked oldest first. Consider random tie-breaking with a fixed seed.
 
 - [ ] **Function -> class call edges (instantiations) as a link type** (owner: Annie/Owen; marker `calls-instantiation`, cell 12)
-  The calls link keeps only function -> function edges; 691 of 4,867 call edges on twine are function -> class (e.g. `_make_package -> PackageFile`). Try them as a separate link.
+  The calls link keeps only function -> function edges; 691 of 4,867 call edges on twine are function -> class (e.g. `_make_package -> PackageFile`). Try them as a separate link. Note the export shows the same pattern: on jupyter-ai, `calls` (function -> function) has 1,017 rows vs. 10,065 in `instantiates` (function -> class), so GREPO seems to resolve many method calls to the class.
 
 - [ ] **Sibling links are very dense** (owner: Annie/Owen; marker `dense-siblings`, cell 12)
   47,815 sibling links on twine; the neighbour mean averages over whole files. Try same-class only, or weighting by 1/sibling count.
@@ -69,6 +78,8 @@ Not code changes; things the report has to say.
 - **Small evaluation sets:** 9–16 issues per split per repo; pool across repos and report confidence intervals.
 
 - **Coverage caps RT's Recall.** RT only scores the shortlist, and Recall divides by all changed functions, so RT's Recall can't exceed shortlist coverage (jupyter-ai test about 0.80). Report coverage next to every RT number, ideally also Recall among covered functions.
+
+- **RT gets TF-IDF as an input.** The `candidates` table carries `text_score` and `text_rank`, so "RT beats TF-IDF" means RT improves on TF-IDF. Say so, and ideally add an ablation without those columns.
 
 ## Questions for the team
 
