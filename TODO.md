@@ -6,9 +6,6 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 ### High
 
-- [ ] **Co-change should use real code changes, not new versions** (owner: Annie/Owen; marker `cochange-modified`, cell 12)
-  GREPO gives every function in a touched file a new version; 82% (twine) / 89% (jupyter-ai) of new function versions have identical code. Co-change currently uses `has_prev` ("got a new version"), so it mostly means "same file touched" and overlaps with siblings, and the >30-functions cutoff skips 110 of 278 jupyter-ai commits because of large files rather than mass refactors. GREPO's `modified` column matches real code changes exactly: switch to it, re-run, and compare. Affects the graph baseline, the shortlist, the RelBench `cochange` table and later AMIE rules. **Changes results, so it needs review.**
-
 - [ ] **Check that RT reads our time columns as datetimes** (owner: Annie/Owen; marker `rt-time-dtype`, notebook 01 cell 17 and notebook 02 cell 9) — **do before trusting any RT number**
   RT hides future rows (including the fix's new function versions and co-change pairs) per prediction, but only for time columns it reads as datetimes; `db_cutoff=None` only disables an extra global cut. RT's Rust sampler asserts nanosecond datetimes, and our exports write `datetime64[us]` (pandas 3; Annie's zip too). If preprocessing treats a column as "no timestamp", its rows are "visible from every seed time", i.e. everything leaks. Notebook 02 prints the preprocessing log only on failure, so the warning would be hidden: print it always and check for that message, or cast time columns to `datetime64[ns]` in the export.
 
@@ -21,7 +18,7 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
   About 20–28% of PRs link several issues (a few link 10–25). We currently join their texts into one query (`pr_issue_text`), which dilutes each issue under TF-IDF. Instead: one query row per issue, then fuse the rankings per PR with RRF, CombSUM, CombMAX or round-robin. Compare against join on all repos, overall and on multi-issue PRs only. Needs changes to the text baseline (section 4) and the RelBench export. Also decide whether to cap or exclude PRs that link more than about 5 issues.
 
 - [ ] **Shortlist neighbours cost coverage vs. plain top-N text** (owner: Annie/Owen; marker `shortlist-vs-text`, cell 14)
-  With fixed issue text, val+test coverage of top 50 + call/co-change neighbours vs. the same number of top TF-IDF matches: jupyter-ai 0.82 vs 0.87, attrs 0.86 vs 0.87, dynaconf 0.75 vs 0.67, twine 1.00 vs 1.00 (`results/combined_shortlist_coverage.csv`). Mixed across repos: neighbours lose on jupyter-ai and attrs, win on dynaconf. Judge pooled across repos, and re-check after the co-change fix; if neighbours still lose, switch the shortlist (and the RelBench `candidates` table) to top-N text. Coverage is the ceiling for RT's Recall. **Changes results, so it needs review.**
+  After the co-change fix (`modified`), val+test coverage of top 50 + call/co-change neighbours vs. the same number of top TF-IDF matches: jupyter-ai 0.76 vs 0.81, attrs 0.94 vs 0.89, dynaconf 0.77 vs 0.67, twine 1.00 vs 1.00 (`results/combined_shortlist_coverage.csv`; before the fix: 0.82/0.87, 0.86/0.87, 0.75/0.67). Pooled over the 111 val+test issues: 0.847 vs 0.825, so neighbours now win overall but still lose on jupyter-ai, whose shortlists shrank (test 148 -> 114 functions) because real co-change links are sparser. Notebook 03 also reports coverage when rule links pick the neighbours. **Changes results, so it needs review.**
 
 - [ ] **Shortlist neighbours are ordered by their own text score** (owner: Annie/Owen; marker `neighbour-order`, cell 14)
   The graph expansion should catch functions text misses, but sorting neighbours by text score puts exactly those last (a function co-changed with 5 top-50 functions loses to one with a single weak link and a slightly better text score). Order by link strength instead (number or weight of links into the top 50). Likely part of why the shortlist loses to top-N text; do together with `shortlist-vs-text`.
@@ -87,3 +84,8 @@ Not code changes; things the report has to say.
 ## Questions for the team
 
 - **Metric:** Recall@K only, or Hit@K too? (Hit@K is one line from the per-issue CSVs.)
+
+## Done
+
+- [x] **Co-change should use real code changes, not new versions** (owner: Abraham; was `cochange-modified`, high)
+  Co-change now uses GREPO's `modified` flag. Effect on val/test (old -> new R@10 of TF-IDF + graph smoothing): twine test 0.610 -> 0.636, jupyter-ai val 0.462 -> 0.431 / test 0.227 -> 0.245, dynaconf val 0.326 -> 0.406 / test 0.259 -> 0.297, attrs unchanged (the grid search picks no graph term). Mass-refactor cutoff now skips 1-13 commits per repo instead of 110 of 278 on jupyter-ai.
