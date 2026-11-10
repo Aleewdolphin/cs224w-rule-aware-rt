@@ -10,6 +10,8 @@ CS224W project by Abraham Alappat, Owen Jung and Annie Lee. Given a GitHub issue
 | `notebooks/runs/` | The pipeline run on twine, jupyter-ai, dynaconf and attrs. |
 | `notebooks/03_amie_rules.ipynb` | AMIE 4.0.0 rule mining on the training fixes of all exported repositories (pooled and per repo), the `rules` and `rule_links` tables written back into each RelBench export, the confidence threshold tuned on validation with a rule-propagation baseline, and shortlist coverage with rule neighbours. Needs Java and the AMIE jar (see CONTRIBUTING.md). |
 | `notebooks/02_rt_colab.ipynb` | Colab, L4 or A100 GPU: RT's quickstart, then zero-shot RT-J on the four repositories with Recall@K. Needs `grepo_relbench.zip` from the team Google Drive folder (see CONTRIBUTING.md). |
+| `notebooks/04_rt_finetune.ipynb` | Colab, A100 or L4 GPU: fine-tunes RT-J on the four repositories' training issues and scores Recall@K against zero-shot RT-J and TF-IDF. `VARIANT = "plain"` uses `grepo_relbench_plain.zip` (notebook 01 only, the plain RT baseline); `"rules"` uses `grepo_relbench.zip` (with notebook 03's rule tables). Built by `scripts/build_04_finetune.py`. |
+| `notes/milestone_annie_draft.md` | Draft of the model and RT sections of the milestone. |
 | `results/`, `figures/` | Baseline results and plots; `results/amie/` holds the mined rule lists, `results/amie_*.csv` and `results/rule_*.csv` the rule counts, rule propagation and coverage. |
 | `notes/annie_meeting_notes.md` | Findings, decisions for the team, paper links and reading guide. |
 | `CS224W Project Plan.txt`, `cs224W_Project_Proposal-3.pdf` | Plan and proposal. |

@@ -1,6 +1,8 @@
 # Milestone draft: model design and RT results (Annie)
 
-For the shared milestone write-up (NeurIPS style, about 2 pages for the whole team). These are the model and RT parts; Abraham's data section and Owen's evaluation section go around them. Results come from `notebooks/02_rt_colab.ipynb` (zero-shot) and `notebooks/03_rt_finetune_colab.ipynb` (fine-tuned); the CSVs are in `results/`.
+For the shared milestone write-up (NeurIPS style, about 2 pages for the whole team). These are the model and RT parts; Abraham's data section and Owen's evaluation section go around them. Results come from `notebooks/04_rt_finetune.ipynb`; the CSVs are in `results/`.
+
+> **Superseded numbers.** Every result below was produced before the issue-text fix (PR #1), when each issue carried another issue's text, and will be replaced by the rerun of `04_rt_finetune.ipynb` on the fixed export. With the fix, on 111 validation and test issues: TF-IDF Recall@1 / 5 / 10 is 0.125 / 0.365 / 0.465, random 0.004 / 0.021 / 0.042, and a perfect ranking of the shortlist reaches 0.475 / 0.756 / 0.821. The model design text is unaffected.
 
 ## Model design
 

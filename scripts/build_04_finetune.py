@@ -9,17 +9,22 @@ md(r"""
 
 **CS224W project: Rule-Aware Relational Transformers for Repository-Level Issue Localization**
 
-`02_rt_colab.ipynb` ran RT-J with no training. On our four repositories it reached Recall@10 of 0.034, below the TF-IDF ranking of the same shortlist (0.086), while its RelBench quickstart matched the published AUROC (0.8255 against 0.826). So the setup is right and the pretrained model does not transfer to code without training.
+RT-J's RelBench quickstart matches the published AUROC (0.8255 against 0.826), so the setup is right; zero-shot, RT-J was pretrained on business databases and does not know code.
 
-This notebook trains RT-J on the training issues of all four repositories at once (one model for the four repositories), selects the checkpoint by validation AUROC, and scores Recall@1, 5 and 10 on validation and test next to zero-shot RT-J and TF-IDF on the same shortlist. This is the "plain RT" baseline of the project plan: no rule tables, no rule attention, no consistency loss.
+This notebook trains RT-J on the training issues of all four repositories at once (one model for the four repositories), selects the checkpoint by validation AUROC, and scores Recall@1, 5 and 10 on validation and test next to zero-shot RT-J and TF-IDF on the same shortlist. It trains one **variant** per run:
+
+- `"plain"`: the plan's plain RT baseline (no rule tables, no rule attention, no consistency loss). Uses `grepo_relbench_plain.zip`, notebook 01's export only.
+- `"rules"`: the same, plus the `rules` and `rule_links` tables from notebook 03 (AMIE). Uses the team zip `grepo_relbench.zip`. RT reads every table in the export, so the only difference between the two runs is the rule tables.
+
+The first fine-tuning run (Nov 9, before the issue-text fix in PR #1) used mismatched issue texts; its numbers are superseded.
 
 **Recipe.** RT's own fine-tuning recipe (`examples/finetune` in the RT repository): warm start from RT-J, train an additive delta pulled back toward the pretrained weights, the Muon optimizer at learning rate 5e-4, batches of 256 labelled rows, and a running average of the weights (SWA) that is used for selection. We shorten it to fit a Colab session: a fixed step budget instead of 50,000 steps, one context size (1024 cells), and no refit on train plus validation before test.
 
 **Before you run**
 
-1. *Runtime -> Change runtime type -> **L4** GPU* (or A100). Same as `02_rt_colab.ipynb`.
-2. Have `grepo_relbench.zip` ready (from `colab_upload/`). Set `USE_DRIVE = True` in section 2 to read it from `MyDrive/cs224w/grepo_relbench.zip`; that also saves checkpoints to Drive, so a disconnected session resumes where it stopped.
-3. *Runtime -> Run all.* Expect about 1 to 1.5 hours on an L4 and about half that on an A100 (setup about 10 minutes, training most of the rest, scoring about 10 minutes).
+1. *Runtime -> Change runtime type -> **A100** GPU* (or L4). Same as `02_rt_colab.ipynb`.
+2. Set `VARIANT` in section 2. With `USE_DRIVE = True` the zip is read from the team folder `MyDrive/CS224W/ProjectFiles/` (see CONTRIBUTING.md) and checkpoints are kept in `MyDrive/CS224W/rt_ckpts/`, so a disconnected session resumes where it stopped. With `USE_DRIVE = False` you upload the zip when asked.
+3. *Runtime -> Run all.* With the default 960 steps, expect about 45 minutes on an A100 (training about 40) and about twice that on an L4. Set `TOTAL_STEPS = 480` in section 4 to halve the training time.
 """)
 
 md("## 1. Setup")
@@ -64,21 +69,29 @@ md("## 2. Data")
 
 code(r"""
 DATA = Path("/content/data")
-ZIP = Path("grepo_relbench.zip")
-USE_DRIVE = False  # True: read the zip from Google Drive and keep checkpoints there
+VARIANT = "plain"  # "plain" (no rule tables) or "rules" (with notebook 03's rules and rule_links)
+USE_DRIVE = True   # True: read the zip from the team Drive folder and keep checkpoints there
 
+ZIP_NAME = {"plain": "grepo_relbench_plain.zip", "rules": "grepo_relbench.zip"}[VARIANT]
 if USE_DRIVE:
     from google.colab import drive
     drive.mount("/content/drive")
-    ZIP = Path("/content/drive/MyDrive/cs224w/grepo_relbench.zip")
-    OUT_ROOT = "/content/drive/MyDrive/cs224w/rt_ckpts"
+    ZIP = Path("/content/drive/MyDrive/CS224W/ProjectFiles") / ZIP_NAME
+    OUT_ROOT = "/content/drive/MyDrive/CS224W/rt_ckpts"
 else:
     OUT_ROOT = "/content/rt_ckpts"
+    ZIP = Path(ZIP_NAME)
     if not ZIP.exists():
         from google.colab import files
         ZIP = Path(next(iter(files.upload())))
+assert ZIP.exists(), f"{ZIP} not found"
 zipfile.ZipFile(ZIP).extractall(DATA)
 REPOS = sorted(p.name.removeprefix("grepo-") for p in (DATA / "relbench").iterdir() if p.is_dir())
+for r in REPOS:
+    has_rules = (DATA / "relbench" / f"grepo-{r}" / "db" / "rules.parquet").exists()
+    assert has_rules == (VARIANT == "rules"), (
+        f"{ZIP.name} {'has' if has_rules else 'lacks'} rule tables for {r}, but VARIANT = {VARIANT!r}")
+print(f"variant {VARIANT}: {ZIP.name}, repositories {REPOS}")
 sizes = pd.DataFrame({
     s: {r: len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed" / f"{s}.parquet")) for r in REPOS}
     for s in ("train", "val", "test")
@@ -113,18 +126,18 @@ md(r"""
 
 One model on the `candidate-changed` task of all four repositories. Every context RT samples holds only rows dated strictly before the row being predicted, so a candidate never sees the labels of its own issue's other candidates.
 
-`TOTAL_STEPS` sets the budget: 160 steps is about one pass over the training candidates. Validation AUROC is computed every `EVAL_FREQ` steps, the best checkpoint is kept, and training stops early once validation has not improved for `PATIENCE` steps.
+`TOTAL_STEPS` sets the budget: about 170 steps is one pass over the training candidates. Validation AUROC is computed every `EVAL_FREQ` steps, the best checkpoint is kept, and training stops early once validation has not improved for `PATIENCE` steps.
 
 The per-step loss goes only to Weights & Biases, which is off, so the cell is quiet while it trains. Progress shows as `time_to_first_step` (after compiling, a few minutes), `resume_saved_at_step` every 10 minutes, and `saved: best_clf` whenever validation improves. If a session disconnects with `USE_DRIVE = True`, rerunning the notebook resumes from the last saved step.
 """)
 
 code(r"""
 CTX = 1024
-TOTAL_STEPS = 480   # about 3 passes over the training candidates
+TOTAL_STEPS = 960   # about 5.6 passes; the first run was still improving at 480
 EVAL_FREQ = 40
-PATIENCE = 160
+PATIENCE = 240
 TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
-RUN_ID = f"rt-j-grepo4-ctx{CTX}-steps{TOTAL_STEPS}"
+RUN_ID = f"rt-j-{VARIANT}-grepo4-ctx{CTX}-steps{TOTAL_STEPS}"
 TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]
 print(f"{TRAIN_ROWS:,} training candidates, batch 256, {TRAIN_ROWS / 256:.0f} steps per pass; "
       f"{TOTAL_STEPS} steps is {TOTAL_STEPS * 256 / TRAIN_ROWS:.1f} passes. {TOKENS_PER_GPU // CTX} rows per micro-batch.")
@@ -236,7 +249,7 @@ display(results.pivot_table(index=["repo", "split"], columns="method", values="R
 print("AUROC on candidates:")
 display(pd.DataFrame(aucs).pivot_table(index=["repo", "split"], columns="method", values="AUROC").round(3))
 
-tag = f"ctx{CTX}_steps{TOTAL_STEPS}"
+tag = f"{VARIANT}_ctx{CTX}_steps{TOTAL_STEPS}"
 results.to_csv(f"rt_finetune_{tag}.csv", index=False)
 pd.DataFrame(aucs).assign(best_step=BEST_STEP, train_minutes=round(TRAIN_MINUTES)).to_csv(f"rt_finetune_auroc_{tag}.csv", index=False)
 print(f"saved rt_finetune_{tag}.csv and rt_finetune_auroc_{tag}.csv (download from the Files panel on the left)")
@@ -255,5 +268,5 @@ nb = nbf.v4.new_notebook(cells=cells, metadata={
     "accelerator": "GPU",
     "colab": {"gpuType": "L4", "provenance": []},
 })
-nbf.write(nb, "notebooks/03_rt_finetune_colab.ipynb")
+nbf.write(nb, "notebooks/04_rt_finetune.ipynb")
 print("written")
