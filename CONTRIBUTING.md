@@ -64,7 +64,7 @@ Then replace the file in the Drive folder, keeping the same name, and post in th
 **Running notebook 02:** Colab → *Runtime → Change runtime type → L4* (needs Colab Pro or GCP; the free T4 can't run RT) → *Run all*. Check that the quickstart AUROC is about 0.826 before trusting anything else. **Download the result CSVs from the Files panel before the session ends**, then commit them to `results/`.
 
 - When you regenerate results, say in the commit message which commit of the code produced them.
-- Never commit files over ~10 MB to git.
+- Never commit files over ~10 MB to git. Exception: paper PDFs in `reading/papers/` (summaries in `reading/README.md`).
 
 ## Dependencies
 
