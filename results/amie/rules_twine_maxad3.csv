@@ -1,0 +1,9 @@
+rule,template,support,head_coverage,std_confidence,body_size,n_links,description
+?b calls ?f ?a changed ?f => ?a changed ?b,calls,41,0.154717,0.427083,96,1,"If the fix changes g, and f calls g, it also changes f."
+?e calls ?b ?a changed ?e => ?a changed ?b,calls^-1,47,0.177358,0.276471,170,1,"If the fix changes g, and g calls f, it also changes f."
+?a changed ?f ?b sameClass ?f => ?a changed ?b,sameClass,112,0.422642,0.225806,496,1,"If the fix changes g, and f and g are methods of the same class, it also changes f."
+?a changed ?f ?b usesClass ?f => ?a changed ?b,usesClass,50,0.188679,0.165017,303,1,"If the fix changes g, and f uses the class that defines g, it also changes f."
+?a changed ?f ?f sameFile ?b => ?a changed ?b,sameFile,218,0.822642,0.13532,1611,1,"If the fix changes g, and g and f are in the same file, it also changes f."
+?a changed ?f ?f usesClass ?b => ?a changed ?b,usesClass^-1,87,0.328302,0.084139,1034,1,"If the fix changes g, and g uses the class that defines f, it also changes f."
+?a changed ?f ?b cochangeOften ?f => ?a changed ?b,cochangeOften,13,0.049057,0.056277,231,1,"If the fix changes g, and f and g changed together in 3 or more earlier commits, it also changes f."
+?a changed ?f ?b cochange ?f => ?a changed ?b,cochange,95,0.358491,0.044601,2130,1,"If the fix changes g, and f and g changed together in an earlier commit, it also changes f."

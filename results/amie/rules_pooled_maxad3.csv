@@ -1,0 +1,11 @@
+rule,template,support,head_coverage,std_confidence,body_size,n_links,description
+?a changed ?e ?e overrides ?b => ?a changed ?b,overrides^-1,69,0.025018,0.43949,157,1,"If the fix changes g, and g overrides f, it also changes f."
+?a changed ?f ?b overrides ?f => ?a changed ?b,overrides,143,0.051849,0.396122,361,1,"If the fix changes g, and f overrides g, it also changes f."
+?b calls ?f ?a changed ?f => ?a changed ?b,calls,379,0.137418,0.259057,1463,1,"If the fix changes g, and f calls g, it also changes f."
+?e calls ?b ?a changed ?e => ?a changed ?b,calls^-1,325,0.117839,0.158614,2049,1,"If the fix changes g, and g calls f, it also changes f."
+?a changed ?f ?b sameClass ?f => ?a changed ?b,sameClass,1250,0.453227,0.111269,11234,1,"If the fix changes g, and f and g are methods of the same class, it also changes f."
+?a changed ?f ?b usesClass ?f => ?a changed ?b,usesClass,784,0.284264,0.089528,8757,1,"If the fix changes g, and f uses the class that defines g, it also changes f."
+?a changed ?e ?e sameFile ?b => ?a changed ?b,sameFile,2390,0.86657,0.075955,31466,1,"If the fix changes g, and g and f are in the same file, it also changes f."
+?a changed ?f ?b cochangeOften ?f => ?a changed ?b,cochangeOften,221,0.080131,0.068485,3227,1,"If the fix changes g, and f and g changed together in 3 or more earlier commits, it also changes f."
+?a changed ?e ?e usesClass ?b => ?a changed ?b,usesClass^-1,1052,0.381436,0.065281,16115,1,"If the fix changes g, and g uses the class that defines f, it also changes f."
+?a changed ?f ?b cochange ?f => ?a changed ?b,cochange,923,0.334663,0.05781,15966,1,"If the fix changes g, and f and g changed together in an earlier commit, it also changes f."

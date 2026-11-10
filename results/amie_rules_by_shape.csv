@@ -1,0 +1,648 @@
+rules from,maxad,template,std_confidence,support
+pooled,3,overrides^-1,0.43949,69
+pooled,3,overrides,0.396122,143
+pooled,3,calls,0.259057,379
+pooled,3,calls^-1,0.158614,325
+pooled,3,sameClass,0.111269,1250
+pooled,3,usesClass,0.089528,784
+pooled,3,sameFile,0.075955,2390
+pooled,3,cochangeOften,0.068485,221
+pooled,3,usesClass^-1,0.065281,1052
+pooled,3,cochange,0.05781,923
+twine,3,calls,0.427083,41
+twine,3,calls^-1,0.276471,47
+twine,3,sameClass,0.225806,112
+twine,3,usesClass,0.165017,50
+twine,3,sameFile,0.13532,218
+twine,3,usesClass^-1,0.084139,87
+twine,3,cochangeOften,0.056277,13
+twine,3,cochange,0.044601,95
+jupyter-ai,3,overrides^-1,0.461538,42
+jupyter-ai,3,calls,0.362069,21
+jupyter-ai,3,overrides,0.33871,105
+jupyter-ai,3,calls^-1,0.146341,18
+jupyter-ai,3,sameClass,0.132567,519
+jupyter-ai,3,usesClass,0.115689,278
+jupyter-ai,3,sameFile,0.102971,752
+jupyter-ai,3,usesClass^-1,0.060651,445
+jupyter-ai,3,cochangeOften,0.034783,12
+jupyter-ai,3,cochange,0.034382,82
+dynaconf,3,overrides,0.74,37
+dynaconf,3,overrides^-1,0.4,26
+dynaconf,3,calls,0.217335,168
+dynaconf,3,calls^-1,0.183459,122
+dynaconf,3,cochangeOften,0.125691,91
+dynaconf,3,sameFile,0.087571,713
+dynaconf,3,sameClass,0.075344,378
+dynaconf,3,cochange,0.068163,413
+dynaconf,3,usesClass,0.066153,335
+dynaconf,3,usesClass^-1,0.053642,341
+attrs,3,calls,0.277985,149
+attrs,3,sameClass,0.133444,241
+attrs,3,usesClass^-1,0.129056,179
+attrs,3,calls^-1,0.126489,138
+attrs,3,usesClass,0.122594,121
+attrs,3,cochange,0.061758,333
+attrs,3,cochangeOften,0.054489,105
+attrs,3,sameFile,0.049063,707
+pooled,4,overrides^-1 . overrides,1.0,96
+pooled,4,other: ?a changed ?f AND ?f overrides ?b AND ?b sameFile ?f,0.933333,56
+pooled,4,other: ?a changed ?f AND ?f overrides ?b AND ?f sameFile ?b,0.933333,56
+pooled,4,other: ?a changed ?f AND ?b overrides ?f AND ?f sameFile ?b,0.647799,103
+pooled,4,other: ?a changed ?f AND ?b overrides ?f AND ?b sameFile ?f,0.647799,103
+pooled,4,overrides^-1,0.43949,69
+pooled,4,overrides,0.396122,143
+pooled,4,overrides . overrides^-1,0.380952,248
+pooled,4,other: ?b calls ?f AND ?a changed ?f AND ?b sameFile ?f,0.374016,285
+pooled,4,other: ?b calls ?f AND ?a changed ?f AND ?f sameFile ?b,0.374016,285
+pooled,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochange ?f,0.313084,134
+pooled,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochange ?b,0.313084,134
+pooled,4,calls^-1 . calls,0.270246,614
+pooled,4,calls,0.259057,379
+pooled,4,calls . calls^-1,0.241705,1049
+pooled,4,calls . calls,0.214604,241
+pooled,4,other: ?e calls ?b AND ?a changed ?e AND ?b sameFile ?e,0.201294,280
+pooled,4,other: ?e calls ?b AND ?a changed ?e AND ?e sameFile ?b,0.201294,280
+pooled,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochange ?f,0.182069,132
+pooled,4,other: ?e calls ?b AND ?a changed ?e AND ?e cochange ?b,0.182069,132
+pooled,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochangeOften ?f,0.175439,30
+pooled,4,other: ?e calls ?b AND ?a changed ?e AND ?e cochangeOften ?b,0.175439,30
+pooled,4,calls^-1,0.158614,325
+pooled,4,sameClass . sameClass,0.147117,1707
+pooled,4,sameClass . calls^-1,0.142857,83
+pooled,4,usesClass . calls^-1,0.139579,73
+pooled,4,overrides^-1 . sameClass,0.133739,44
+pooled,4,sameFile . overrides,0.133472,386
+pooled,4,usesClass^-1 . overrides,0.132302,77
+pooled,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameClass ?f,0.132184,253
+pooled,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameClass ?f,0.132184,253
+pooled,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameClass ?b,0.132184,253
+pooled,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameClass ?b,0.132184,253
+pooled,4,overrides^-1 . sameFile,0.126918,91
+pooled,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameFile ?f,0.117589,712
+pooled,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameFile ?b,0.117589,712
+pooled,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameFile ?f,0.117589,712
+pooled,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameFile ?b,0.117589,712
+pooled,4,other: ?a changed ?f AND ?b cochange ?f AND ?b usesClass ?f,0.116855,217
+pooled,4,other: ?a changed ?f AND ?f cochange ?b AND ?b usesClass ?f,0.116855,217
+pooled,4,usesClass . overrides,0.115385,66
+pooled,4,calls . usesClass,0.112893,176
+pooled,4,sameClass,0.111269,1250
+pooled,4,usesClass . sameClass,0.11039,1004
+pooled,4,calls . cochangeOften,0.10903,262
+pooled,4,overrides . sameFile,0.105615,158
+pooled,4,overrides . sameClass,0.104306,109
+pooled,4,other: ?a changed ?f AND ?b sameFile ?f AND ?f usesClass ?b,0.103868,972
+pooled,4,other: ?a changed ?f AND ?f sameFile ?b AND ?f usesClass ?b,0.103868,972
+pooled,4,sameClass . overrides,0.100756,80
+pooled,4,sameClass . usesClass,0.100579,1406
+pooled,4,other: ?a changed ?f AND ?b sameFile ?f AND ?b usesClass ?f,0.100044,679
+pooled,4,other: ?a changed ?f AND ?f sameFile ?b AND ?b usesClass ?f,0.100044,679
+pooled,4,other: ?a changed ?f AND ?b sameClass ?f AND ?f usesClass ?b,0.09932,833
+pooled,4,other: ?a changed ?f AND ?f sameClass ?b AND ?f usesClass ?b,0.09932,833
+pooled,4,calls^-1 . calls^-1,0.097598,195
+pooled,4,cochangeOften . calls^-1,0.0969,372
+pooled,4,other: ?a changed ?f AND ?b sameClass ?f AND ?b usesClass ?f,0.094337,598
+pooled,4,other: ?a changed ?f AND ?f sameClass ?b AND ?b usesClass ?f,0.094337,598
+pooled,4,sameClass . sameFile,0.090265,1707
+pooled,4,usesClass,0.089528,784
+pooled,4,sameFile . sameClass,0.08901,2075
+pooled,4,usesClass . usesClass^-1,0.088766,1220
+pooled,4,cochangeOften . calls,0.08837,193
+pooled,4,other: ?a changed ?f AND ?f usesClass ?b AND ?b usesClass ?f,0.087268,451
+pooled,4,other: ?a changed ?f AND ?b cochange ?f AND ?f usesClass ?b,0.0863,223
+pooled,4,other: ?a changed ?f AND ?f cochange ?b AND ?f usesClass ?b,0.0863,223
+pooled,4,sameFile . sameFile,0.086031,2735
+pooled,4,usesClass^-1 . sameClass,0.085305,1536
+pooled,4,calls . sameFile,0.082984,852
+pooled,4,usesClass . usesClass,0.081305,942
+pooled,4,usesClass . sameFile,0.080924,1128
+pooled,4,cochange . overrides,0.080734,44
+pooled,4,sameFile . overrides^-1,0.080392,271
+pooled,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?b sameFile ?f,0.079433,129
+pooled,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?f sameFile ?b,0.079433,129
+pooled,4,other: ?a changed ?f AND ?f cochangeOften ?b AND ?b sameFile ?f,0.079433,129
+pooled,4,other: ?a changed ?f AND ?f cochangeOften ?b AND ?f sameFile ?b,0.079433,129
+pooled,4,sameClass . usesClass^-1,0.078751,1306
+pooled,4,calls^-1 . cochangeOften,0.076158,199
+pooled,4,sameFile,0.075955,2390
+pooled,4,cochange . calls,0.073961,774
+pooled,4,calls . cochange,0.072972,655
+pooled,4,cochangeOften . sameClass,0.069743,523
+pooled,4,sameFile . usesClass,0.068488,2156
+pooled,4,cochangeOften,0.068485,221
+pooled,4,cochangeOften . usesClass^-1,0.067172,558
+pooled,4,cochange . calls^-1,0.066121,840
+pooled,4,usesClass^-1,0.065281,1052
+pooled,4,cochangeOften . usesClass,0.064989,266
+pooled,4,overrides . usesClass^-1,0.064374,73
+pooled,4,sameFile . calls,0.063945,1300
+pooled,4,cochange . sameClass,0.063006,1215
+pooled,4,cochangeOften . sameFile,0.062608,1050
+pooled,4,usesClass^-1 . calls^-1,0.061007,332
+pooled,4,calls^-1 . sameFile,0.060463,564
+pooled,4,usesClass^-1 . sameFile,0.06013,1627
+pooled,4,sameClass . overrides^-1,0.059546,97
+pooled,4,overrides . cochange,0.058824,31
+pooled,4,cochange . overrides^-1,0.057998,62
+pooled,4,usesClass . calls,0.057847,251
+pooled,4,cochange,0.05781,923
+pooled,4,sameFile . calls^-1,0.057698,1324
+pooled,4,cochangeOften . cochangeOften,0.057646,1282
+pooled,4,sameFile . usesClass^-1,0.056361,1971
+pooled,4,usesClass^-1 . usesClass,0.055465,1660
+pooled,4,usesClass^-1 . usesClass^-1,0.054029,1247
+pooled,4,cochange . usesClass^-1,0.053563,1214
+pooled,4,cochange . usesClass,0.053294,1168
+pooled,4,calls^-1 . usesClass,0.053077,188
+pooled,4,sameClass . calls,0.052751,279
+pooled,4,usesClass^-1 . calls,0.051621,371
+pooled,4,cochangeOften . cochange,0.051029,1282
+pooled,4,usesClass . overrides^-1,0.048983,53
+pooled,4,usesClass . cochangeOften,0.047361,489
+pooled,4,usesClass^-1 . cochangeOften,0.047186,539
+pooled,4,cochange . sameFile,0.046818,1658
+pooled,4,calls^-1 . sameClass,0.045957,108
+pooled,4,calls^-1 . cochange,0.045062,444
+pooled,4,cochange . cochangeOften,0.044439,1590
+pooled,4,sameClass . cochangeOften,0.043463,500
+pooled,4,cochange . cochange,0.039281,1826
+pooled,4,calls^-1 . usesClass^-1,0.038324,107
+pooled,4,usesClass^-1 . overrides^-1,0.038106,33
+pooled,4,usesClass . cochange,0.036647,902
+pooled,4,sameClass . cochange,0.034829,1047
+pooled,4,sameFile . cochangeOften,0.033638,1312
+pooled,4,usesClass^-1 . cochange,0.030849,1193
+pooled,4,sameFile . cochange,0.028975,2252
+twine,4,calls . sameClass,1.0,5
+twine,4,calls^-1 . sameClass,0.875,7
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?b sameClass ?f,0.8,4
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?f sameClass ?b,0.8,4
+twine,4,sameClass . calls^-1,0.761905,16
+twine,4,usesClass . calls^-1,0.625,5
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochangeOften ?f,0.6,3
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?f cochangeOften ?b,0.6,3
+twine,4,sameClass . calls,0.592593,16
+twine,4,calls . calls^-1,0.583333,63
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?b sameClass ?f,0.571429,4
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?f sameClass ?b,0.571429,4
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?b sameFile ?f,0.47561,39
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?f sameFile ?b,0.47561,39
+twine,4,sameFile . overrides^-1,0.461538,6
+twine,4,sameFile . overrides,0.461538,6
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochange ?f,0.435897,17
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochange ?b,0.435897,17
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochangeOften ?f,0.428571,3
+twine,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochangeOften ?b,0.428571,3
+twine,4,calls,0.427083,41
+twine,4,calls^-1 . calls,0.416667,90
+twine,4,sameClass . overrides^-1,0.4,4
+twine,4,calls . calls,0.382353,13
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?f cochange ?b,0.372549,19
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochange ?f,0.372549,19
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?b sameFile ?f,0.349206,44
+twine,4,other: ?f calls ?b AND ?a changed ?f AND ?f sameFile ?b,0.349206,44
+twine,4,calls^-1,0.276471,47
+twine,4,calls . usesClass^-1,0.266667,4
+twine,4,sameClass . sameClass,0.260194,134
+twine,4,other: ?a changed ?f AND ?b sameClass ?f AND ?f usesClass ?b,0.245955,76
+twine,4,other: ?a changed ?f AND ?f sameClass ?b AND ?f usesClass ?b,0.245955,76
+twine,4,other: ?a changed ?f AND ?f usesClass ?b AND ?b usesClass ?f,0.245098,25
+twine,4,other: ?a changed ?f AND ?b sameFile ?f AND ?b usesClass ?f,0.244444,44
+twine,4,other: ?a changed ?f AND ?f sameFile ?b AND ?b usesClass ?f,0.244444,44
+twine,4,calls . cochangeOften,0.229167,11
+twine,4,other: ?a changed ?f AND ?b sameClass ?f AND ?b usesClass ?f,0.227273,40
+twine,4,other: ?a changed ?f AND ?f sameClass ?b AND ?b usesClass ?f,0.227273,40
+twine,4,sameClass,0.225806,112
+twine,4,calls^-1 . sameFile,0.219577,83
+twine,4,sameFile . sameClass,0.217742,162
+twine,4,calls . sameFile,0.204013,61
+twine,4,other: ?a changed ?f AND ?b sameFile ?f AND ?f usesClass ?b,0.182022,81
+twine,4,other: ?a changed ?f AND ?f sameFile ?b AND ?f usesClass ?b,0.182022,81
+twine,4,usesClass . sameClass,0.179153,55
+twine,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameFile ?b,0.175141,62
+twine,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameFile ?f,0.175141,62
+twine,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameFile ?f,0.175141,62
+twine,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameFile ?b,0.175141,62
+twine,4,cochangeOften . cochangeOften,0.171429,66
+twine,4,sameClass . usesClass,0.165782,125
+twine,4,usesClass,0.165017,50
+twine,4,sameFile . sameFile,0.15799,261
+twine,4,usesClass . usesClass^-1,0.153169,87
+twine,4,calls^-1 . calls^-1,0.148148,16
+twine,4,usesClass . usesClass,0.146341,54
+twine,4,usesClass^-1 . sameClass,0.143973,129
+twine,4,cochange . overrides^-1,0.142857,4
+twine,4,cochange . overrides,0.142857,4
+twine,4,sameClass . sameFile,0.1421,134
+twine,4,sameFile,0.13532,218
+twine,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameClass ?f,0.134328,27
+twine,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameClass ?f,0.134328,27
+twine,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameClass ?b,0.134328,27
+twine,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameClass ?b,0.134328,27
+twine,4,sameFile . calls,0.132961,119
+twine,4,cochangeOften . sameClass,0.131737,22
+twine,4,usesClass . sameFile,0.131274,68
+twine,4,sameFile . calls^-1,0.122186,114
+twine,4,cochangeOften . usesClass^-1,0.121118,39
+twine,4,cochangeOften . calls,0.115108,16
+twine,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?f sameFile ?b,0.109091,6
+twine,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?b sameFile ?f,0.109091,6
+twine,4,other: ?a changed ?f AND ?f cochangeOften ?b AND ?b sameFile ?f,0.109091,6
+twine,4,other: ?a changed ?f AND ?f cochangeOften ?b AND ?f sameFile ?b,0.109091,6
+twine,4,usesClass . cochangeOften,0.107143,42
+twine,4,calls^-1 . cochangeOften,0.102941,14
+twine,4,cochangeOften . sameFile,0.102625,43
+twine,4,sameFile . usesClass,0.101075,141
+twine,4,calls . cochange,0.099768,43
+twine,4,sameFile . usesClass^-1,0.099105,144
+twine,4,sameClass . usesClass^-1,0.097115,101
+twine,4,other: ?a changed ?f AND ?b cochange ?f AND ?b usesClass ?f,0.092715,14
+twine,4,other: ?a changed ?f AND ?f cochange ?b AND ?b usesClass ?f,0.092715,14
+twine,4,cochange . calls,0.092708,89
+twine,4,usesClass^-1 . usesClass,0.089717,130
+twine,4,cochangeOften . calls^-1,0.085714,12
+twine,4,usesClass^-1,0.084139,87
+twine,4,usesClass^-1 . sameFile,0.082852,129
+twine,4,sameClass . cochangeOften,0.082474,40
+twine,4,cochangeOften . cochange,0.078107,66
+twine,4,cochange . sameClass,0.075,123
+twine,4,cochange . usesClass,0.068746,119
+twine,4,usesClass^-1 . usesClass^-1,0.067468,101
+twine,4,cochangeOften . usesClass,0.065359,20
+twine,4,cochange . calls^-1,0.064577,68
+twine,4,calls^-1 . cochange,0.064399,53
+twine,4,cochange . cochangeOften,0.061108,118
+twine,4,cochange . usesClass^-1,0.05794,135
+twine,4,cochange . sameFile,0.057869,189
+twine,4,cochangeOften,0.056277,13
+twine,4,sameFile . cochangeOften,0.056217,85
+twine,4,other: ?a changed ?f AND ?b cochange ?f AND ?f usesClass ?b,0.050314,16
+twine,4,other: ?a changed ?f AND ?f cochange ?b AND ?f usesClass ?b,0.050314,16
+twine,4,usesClass^-1 . cochangeOften,0.049784,46
+twine,4,usesClass^-1 . calls,0.049563,34
+twine,4,usesClass . cochange,0.046526,75
+twine,4,calls^-1 . usesClass,0.046414,11
+twine,4,cochange . cochange,0.046382,216
+twine,4,cochange,0.044601,95
+twine,4,sameClass . cochange,0.038292,104
+twine,4,sameFile . cochange,0.037649,230
+twine,4,usesClass^-1 . cochange,0.033395,108
+twine,4,usesClass^-1 . calls^-1,0.024845,8
+jupyter-ai,4,overrides^-1 . overrides,1.0,60
+jupyter-ai,4,usesClass^-1 . calls^-1,1.0,10
+jupyter-ai,4,other: ?a changed ?f AND ?f overrides ?b AND ?b sameFile ?f,0.878788,29
+jupyter-ai,4,other: ?a changed ?f AND ?f overrides ?b AND ?f sameFile ?b,0.878788,29
+jupyter-ai,4,calls^-1 . calls,0.680851,32
+jupyter-ai,4,other: ?a changed ?f AND ?b overrides ?f AND ?b sameFile ?f,0.605505,66
+jupyter-ai,4,other: ?a changed ?f AND ?b overrides ?f AND ?f sameFile ?b,0.605505,66
+jupyter-ai,4,calls . calls^-1,0.524887,116
+jupyter-ai,4,overrides^-1,0.461538,42
+jupyter-ai,4,other: ?b calls ?f AND ?a changed ?f AND ?b sameFile ?f,0.461538,12
+jupyter-ai,4,other: ?b calls ?f AND ?a changed ?f AND ?f sameFile ?b,0.461538,12
+jupyter-ai,4,calls,0.362069,21
+jupyter-ai,4,overrides,0.33871,105
+jupyter-ai,4,overrides . overrides^-1,0.330116,171
+jupyter-ai,4,other: ?f calls ?b AND ?a changed ?f AND ?b sameFile ?f,0.311111,14
+jupyter-ai,4,other: ?f calls ?b AND ?a changed ?f AND ?f sameFile ?b,0.311111,14
+jupyter-ai,4,calls . sameClass,0.310345,9
+jupyter-ai,4,usesClass . calls^-1,0.233333,14
+jupyter-ai,4,calls . sameFile,0.226054,59
+jupyter-ai,4,calls . usesClass^-1,0.205128,16
+jupyter-ai,4,sameClass . sameClass,0.182751,748
+jupyter-ai,4,usesClass . calls,0.156118,37
+jupyter-ai,4,sameFile . calls,0.153605,147
+jupyter-ai,4,usesClass . sameClass,0.150282,373
+jupyter-ai,4,calls^-1,0.146341,18
+jupyter-ai,4,sameClass . calls,0.136891,59
+jupyter-ai,4,sameClass,0.132567,519
+jupyter-ai,4,other: ?a changed ?f AND ?b sameFile ?f AND ?f usesClass ?b,0.131658,393
+jupyter-ai,4,other: ?a changed ?f AND ?f sameFile ?b AND ?f usesClass ?b,0.131658,393
+jupyter-ai,4,sameClass . calls^-1,0.128571,9
+jupyter-ai,4,overrides^-1 . sameClass,0.127572,31
+jupyter-ai,4,other: ?a changed ?f AND ?f sameFile ?b AND ?b usesClass ?f,0.124404,261
+jupyter-ai,4,other: ?a changed ?f AND ?b sameFile ?f AND ?b usesClass ?f,0.124404,261
+jupyter-ai,4,other: ?a changed ?f AND ?f usesClass ?b AND ?b usesClass ?f,0.122564,195
+jupyter-ai,4,other: ?a changed ?f AND ?b sameClass ?f AND ?f usesClass ?b,0.122101,337
+jupyter-ai,4,other: ?a changed ?f AND ?f sameClass ?b AND ?f usesClass ?b,0.122101,337
+jupyter-ai,4,other: ?a changed ?f AND ?f sameClass ?b AND ?b usesClass ?f,0.119804,245
+jupyter-ai,4,other: ?a changed ?f AND ?b sameClass ?f AND ?b usesClass ?f,0.119804,245
+jupyter-ai,4,cochangeOften . sameClass,0.119469,81
+jupyter-ai,4,overrides^-1 . sameFile,0.119048,55
+jupyter-ai,4,usesClass,0.115689,278
+jupyter-ai,4,sameFile . sameFile,0.115405,854
+jupyter-ai,4,sameClass . usesClass,0.11308,619
+jupyter-ai,4,sameFile . sameClass,0.110659,789
+jupyter-ai,4,sameClass . sameFile,0.110324,748
+jupyter-ai,4,sameFile . calls^-1,0.109718,105
+jupyter-ai,4,usesClass . usesClass,0.106877,345
+jupyter-ai,4,sameFile,0.102971,752
+jupyter-ai,4,usesClass . sameFile,0.10287,380
+jupyter-ai,4,usesClass^-1 . overrides,0.10101,50
+jupyter-ai,4,cochangeOften . usesClass^-1,0.09989,91
+jupyter-ai,4,cochangeOften . sameFile,0.099327,118
+jupyter-ai,4,usesClass^-1 . sameClass,0.093976,688
+jupyter-ai,4,usesClass . overrides,0.093385,48
+jupyter-ai,4,sameFile . overrides,0.093317,222
+jupyter-ai,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameFile ?b,0.088889,40
+jupyter-ai,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameFile ?f,0.088889,40
+jupyter-ai,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameFile ?f,0.088889,40
+jupyter-ai,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameFile ?b,0.088889,40
+jupyter-ai,4,overrides . sameFile,0.087481,116
+jupyter-ai,4,cochangeOften . usesClass,0.086103,57
+jupyter-ai,4,cochangeOften . cochangeOften,0.085106,200
+jupyter-ai,4,usesClass . usesClass^-1,0.084966,386
+jupyter-ai,4,overrides^-1 . usesClass,0.084388,20
+jupyter-ai,4,sameClass . overrides,0.082677,63
+jupyter-ai,4,usesClass^-1 . calls,0.082489,57
+jupyter-ai,4,sameFile . usesClass,0.081368,766
+jupyter-ai,4,overrides . sameClass,0.081309,77
+jupyter-ai,4,sameClass . usesClass^-1,0.076872,575
+jupyter-ai,4,sameFile . overrides^-1,0.073286,155
+jupyter-ai,4,cochangeOften . cochange,0.072385,200
+jupyter-ai,4,usesClass^-1 . sameFile,0.069881,703
+jupyter-ai,4,other: ?a changed ?f AND ?b cochange ?f AND ?b usesClass ?f,0.068966,16
+jupyter-ai,4,other: ?a changed ?f AND ?f cochange ?b AND ?b usesClass ?f,0.068966,16
+jupyter-ai,4,usesClass . cochangeOften,0.066482,120
+jupyter-ai,4,calls^-1 . sameClass,0.064626,19
+jupyter-ai,4,calls^-1 . usesClass,0.062893,20
+jupyter-ai,4,calls^-1 . sameFile,0.061881,25
+jupyter-ai,4,sameClass . cochangeOften,0.060713,138
+jupyter-ai,4,usesClass^-1,0.060651,445
+jupyter-ai,4,cochange . sameClass,0.05906,235
+jupyter-ai,4,usesClass^-1 . cochangeOften,0.058621,119
+jupyter-ai,4,overrides^-1 . usesClass^-1,0.057604,25
+jupyter-ai,4,cochange . overrides,0.057208,25
+jupyter-ai,4,usesClass^-1 . usesClass^-1,0.056767,544
+jupyter-ai,4,sameFile . usesClass^-1,0.056424,682
+jupyter-ai,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameClass ?f,0.055336,14
+jupyter-ai,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameClass ?b,0.055336,14
+jupyter-ai,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameClass ?b,0.055336,14
+jupyter-ai,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameClass ?f,0.055336,14
+jupyter-ai,4,cochange . cochangeOften,0.054198,264
+jupyter-ai,4,overrides . usesClass^-1,0.054131,57
+jupyter-ai,4,usesClass . overrides^-1,0.04978,34
+jupyter-ai,4,calls . cochange,0.048913,18
+jupyter-ai,4,cochange . sameFile,0.04852,282
+jupyter-ai,4,sameClass . overrides^-1,0.047993,55
+jupyter-ai,4,usesClass^-1 . usesClass,0.04469,712
+jupyter-ai,4,cochange . cochange,0.044518,352
+jupyter-ai,4,cochange . usesClass^-1,0.044319,220
+jupyter-ai,4,cochange . calls^-1,0.042755,18
+jupyter-ai,4,usesClass . cochange,0.039039,255
+jupyter-ai,4,cochange . usesClass,0.038538,214
+jupyter-ai,4,sameClass . cochange,0.036385,366
+jupyter-ai,4,cochangeOften,0.034783,12
+jupyter-ai,4,overrides^-1 . cochange,0.034749,9
+jupyter-ai,4,usesClass^-1 . cochange,0.034477,389
+jupyter-ai,4,cochange,0.034382,82
+jupyter-ai,4,cochange . calls,0.032374,9
+jupyter-ai,4,sameFile . cochangeOften,0.032241,243
+jupyter-ai,4,calls^-1 . usesClass^-1,0.032015,17
+jupyter-ai,4,overrides . cochange,0.03,12
+jupyter-ai,4,sameFile . cochange,0.028091,489
+jupyter-ai,4,usesClass^-1 . overrides^-1,0.021154,11
+jupyter-ai,4,other: ?a changed ?f AND ?b cochange ?f AND ?f usesClass ?b,0.02027,15
+jupyter-ai,4,other: ?a changed ?f AND ?f cochange ?b AND ?f usesClass ?b,0.02027,15
+jupyter-ai,4,cochange . overrides^-1,0.018248,15
+dynaconf,4,overrides^-1 . overrides,1.0,35
+dynaconf,4,overrides . overrides,0.8,16
+dynaconf,4,overrides,0.74,37
+dynaconf,4,other: ?a changed ?f AND ?b overrides ?f AND ?f sameFile ?b,0.734694,36
+dynaconf,4,other: ?a changed ?f AND ?b overrides ?f AND ?b sameFile ?f,0.734694,36
+dynaconf,4,overrides . overrides^-1,0.575758,76
+dynaconf,4,sameClass . overrides,0.53125,17
+dynaconf,4,other: ?f calls ?b AND ?b calls ?f AND ?a changed ?f,0.444444,12
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?b sameFile ?f,0.401709,94
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?f sameFile ?b,0.401709,94
+dynaconf,4,overrides^-1,0.4,26
+dynaconf,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochangeOften ?f,0.333333,12
+dynaconf,4,other: ?e calls ?b AND ?a changed ?e AND ?e cochangeOften ?b,0.333333,12
+dynaconf,4,overrides . sameClass,0.329787,31
+dynaconf,4,sameFile . overrides,0.316,158
+dynaconf,4,usesClass . overrides,0.315789,18
+dynaconf,4,usesClass^-1 . overrides,0.310345,27
+dynaconf,4,calls^-1 . calls,0.301527,237
+dynaconf,4,other: ?e calls ?b AND ?a changed ?e AND ?b sameFile ?e,0.29097,87
+dynaconf,4,other: ?e calls ?b AND ?a changed ?e AND ?e sameFile ?b,0.29097,87
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochange ?b,0.269461,45
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochange ?f,0.269461,45
+dynaconf,4,overrides . usesClass,0.254902,13
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochangeOften ?f,0.25,9
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochangeOften ?b,0.25,9
+dynaconf,4,overrides . sameFile,0.246988,41
+dynaconf,4,other: ?b calls ?f AND ?a changed ?f AND ?f usesClass ?b,0.238095,10
+dynaconf,4,calls . calls,0.236934,136
+dynaconf,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochange ?f,0.227545,38
+dynaconf,4,other: ?e calls ?b AND ?a changed ?e AND ?e cochange ?b,0.227545,38
+dynaconf,4,calls,0.217335,168
+dynaconf,4,overrides . usesClass^-1,0.208333,15
+dynaconf,4,other: ?f calls ?b AND ?a changed ?f AND ?b usesClass ?f,0.2,13
+dynaconf,4,cochange . overrides^-1,0.196347,43
+dynaconf,4,cochange . overrides,0.1875,15
+dynaconf,4,calls^-1,0.183459,122
+dynaconf,4,overrides . cochange,0.176471,18
+dynaconf,4,calls . calls^-1,0.173237,457
+dynaconf,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameFile ?f,0.165414,286
+dynaconf,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameFile ?b,0.165414,286
+dynaconf,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameFile ?f,0.165414,286
+dynaconf,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameFile ?b,0.165414,286
+dynaconf,4,overrides^-1 . sameClass,0.151163,13
+dynaconf,4,cochangeOften . calls^-1,0.14539,41
+dynaconf,4,calls . sameFile,0.1428,354
+dynaconf,4,overrides^-1 . sameFile,0.139442,35
+dynaconf,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?b usesClass ?f,0.138614,14
+dynaconf,4,other: ?a changed ?e AND ?e cochangeOften ?b AND ?b usesClass ?e,0.138614,14
+dynaconf,4,calls^-1 . calls^-1,0.135593,80
+dynaconf,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameClass ?f,0.126984,144
+dynaconf,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameClass ?b,0.126984,144
+dynaconf,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameClass ?f,0.126984,144
+dynaconf,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameClass ?b,0.126984,144
+dynaconf,4,cochangeOften,0.125691,91
+dynaconf,4,usesClass . calls^-1,0.118681,54
+dynaconf,4,sameClass . calls^-1,0.118367,58
+dynaconf,4,other: ?a changed ?f AND ?b cochange ?f AND ?b usesClass ?f,0.114424,142
+dynaconf,4,other: ?a changed ?f AND ?f cochange ?b AND ?b usesClass ?f,0.114424,142
+dynaconf,4,calls^-1 . cochangeOften,0.111111,88
+dynaconf,4,cochangeOften . calls,0.109568,71
+dynaconf,4,calls . cochangeOften,0.108992,40
+dynaconf,4,other: ?a changed ?f AND ?b cochange ?f AND ?f usesClass ?b,0.10878,140
+dynaconf,4,other: ?a changed ?f AND ?f cochange ?b AND ?f usesClass ?b,0.10878,140
+dynaconf,4,sameFile . sameFile,0.10466,867
+dynaconf,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?b sameFile ?f,0.103448,24
+dynaconf,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?f sameFile ?b,0.103448,24
+dynaconf,4,other: ?a changed ?e AND ?e cochangeOften ?b AND ?b sameFile ?e,0.103448,24
+dynaconf,4,other: ?a changed ?e AND ?e cochangeOften ?b AND ?e sameFile ?b,0.103448,24
+dynaconf,4,calls^-1 . sameFile,0.094348,212
+dynaconf,4,sameClass . sameClass,0.090212,459
+dynaconf,4,sameFile . overrides^-1,0.088496,110
+dynaconf,4,sameFile,0.087571,713
+dynaconf,4,sameFile . sameClass,0.084707,524
+dynaconf,4,sameClass . overrides^-1,0.080338,38
+dynaconf,4,usesClass . sameClass,0.078507,408
+dynaconf,4,sameFile . calls^-1,0.075811,519
+dynaconf,4,sameClass,0.075344,378
+dynaconf,4,sameClass . sameFile,0.074236,459
+dynaconf,4,calls . usesClass,0.07377,90
+dynaconf,4,cochangeOften . usesClass,0.073434,102
+dynaconf,4,sameFile . calls,0.072508,499
+dynaconf,4,cochange . calls^-1,0.071033,321
+dynaconf,4,other: ?a changed ?f AND ?b sameClass ?f AND ?b usesClass ?f,0.070578,243
+dynaconf,4,other: ?a changed ?f AND ?f sameClass ?b AND ?b usesClass ?f,0.070578,243
+dynaconf,4,other: ?a changed ?f AND ?f sameFile ?b AND ?b usesClass ?f,0.070454,253
+dynaconf,4,other: ?a changed ?f AND ?b sameFile ?f AND ?b usesClass ?f,0.070454,253
+dynaconf,4,cochange . calls,0.070349,349
+dynaconf,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?b sameClass ?f,0.07027,13
+dynaconf,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?f sameClass ?b,0.07027,13
+dynaconf,4,other: ?a changed ?e AND ?e cochangeOften ?b AND ?b sameClass ?e,0.07027,13
+dynaconf,4,other: ?a changed ?e AND ?e cochangeOften ?b AND ?e sameClass ?b,0.07027,13
+dynaconf,4,other: ?a changed ?f AND ?b sameFile ?f AND ?f usesClass ?b,0.069864,319
+dynaconf,4,other: ?a changed ?f AND ?f sameFile ?b AND ?f usesClass ?b,0.069864,319
+dynaconf,4,other: ?a changed ?f AND ?b sameClass ?f AND ?f usesClass ?b,0.069142,311
+dynaconf,4,other: ?a changed ?f AND ?f sameClass ?b AND ?f usesClass ?b,0.069142,311
+dynaconf,4,calls . cochange,0.068331,271
+dynaconf,4,cochange,0.068163,413
+dynaconf,4,other: ?a changed ?f AND ?f usesClass ?b AND ?b usesClass ?f,0.067542,211
+dynaconf,4,sameClass . usesClass,0.067003,412
+dynaconf,4,usesClass . usesClass^-1,0.066684,509
+dynaconf,4,usesClass,0.066153,335
+dynaconf,4,cochangeOften . sameClass,0.065571,391
+dynaconf,4,cochangeOften . sameFile,0.064716,407
+dynaconf,4,usesClass . sameFile,0.064082,448
+dynaconf,4,usesClass^-1 . overrides^-1,0.063584,22
+dynaconf,4,sameClass . usesClass^-1,0.062664,407
+dynaconf,4,cochangeOften . usesClass^-1,0.062344,399
+dynaconf,4,usesClass . usesClass,0.058313,410
+dynaconf,4,sameFile . usesClass,0.05642,660
+dynaconf,4,usesClass^-1 . sameClass,0.055058,443
+dynaconf,4,cochange . sameClass,0.054005,540
+dynaconf,4,usesClass^-1,0.053642,341
+dynaconf,4,calls^-1 . usesClass,0.052783,92
+dynaconf,4,usesClass . calls,0.050406,174
+dynaconf,4,cochangeOften . cochangeOften,0.049712,500
+dynaconf,4,usesClass^-1 . calls^-1,0.049126,177
+dynaconf,4,cochange . usesClass,0.04837,469
+dynaconf,4,sameFile . usesClass^-1,0.048115,517
+dynaconf,4,cochange . usesClass^-1,0.046789,558
+dynaconf,4,cochange . sameFile,0.046401,622
+dynaconf,4,calls^-1 . cochange,0.046318,178
+dynaconf,4,cochangeOften . cochange,0.044591,500
+dynaconf,4,usesClass^-1 . usesClass,0.043883,452
+dynaconf,4,usesClass^-1 . calls,0.04363,188
+dynaconf,4,usesClass . overrides^-1,0.042929,17
+dynaconf,4,sameClass . calls,0.041502,147
+dynaconf,4,usesClass^-1 . sameFile,0.041228,450
+dynaconf,4,usesClass^-1 . cochangeOften,0.040328,246
+dynaconf,4,usesClass^-1 . usesClass^-1,0.040004,423
+dynaconf,4,cochange . cochangeOften,0.039683,640
+dynaconf,4,calls^-1 . sameClass,0.03789,51
+dynaconf,4,usesClass . cochangeOften,0.036235,276
+dynaconf,4,calls^-1 . usesClass^-1,0.036137,61
+dynaconf,4,sameFile . cochangeOften,0.0361,384
+dynaconf,4,cochange . cochange,0.034171,676
+dynaconf,4,sameClass . cochangeOften,0.032696,255
+dynaconf,4,usesClass . cochange,0.029686,433
+dynaconf,4,sameClass . cochange,0.027768,387
+dynaconf,4,sameFile . cochange,0.026397,793
+dynaconf,4,usesClass^-1 . cochange,0.021144,394
+attrs,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochangeOften ?f,0.405405,15
+attrs,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochangeOften ?b,0.405405,15
+attrs,4,other: ?b calls ?f AND ?a changed ?f AND ?b sameFile ?f,0.333333,140
+attrs,4,other: ?b calls ?f AND ?a changed ?f AND ?f sameFile ?b,0.333333,140
+attrs,4,other: ?b calls ?f AND ?a changed ?f AND ?b cochange ?f,0.327273,72
+attrs,4,other: ?b calls ?f AND ?a changed ?f AND ?f cochange ?b,0.327273,72
+attrs,4,calls . usesClass,0.31746,80
+attrs,4,calls . calls^-1,0.300801,413
+attrs,4,calls,0.277985,149
+attrs,4,usesClass . usesClass^-1,0.238,238
+attrs,4,other: ?a changed ?e AND ?b cochange ?e AND ?e usesClass ?b,0.217573,52
+attrs,4,other: ?a changed ?e AND ?e cochange ?b AND ?e usesClass ?b,0.217573,52
+attrs,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameClass ?f,0.208589,68
+attrs,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameClass ?f,0.208589,68
+attrs,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameClass ?b,0.208589,68
+attrs,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameClass ?b,0.208589,68
+attrs,4,calls^-1 . calls,0.208504,255
+attrs,4,other: ?a changed ?f AND ?b cochange ?f AND ?b usesClass ?f,0.193133,45
+attrs,4,other: ?a changed ?f AND ?f cochange ?b AND ?b usesClass ?f,0.193133,45
+attrs,4,sameClass . sameClass,0.191924,366
+attrs,4,calls . calls,0.180039,92
+attrs,4,usesClass^-1 . usesClass,0.162811,366
+attrs,4,usesClass^-1 . sameClass,0.158348,276
+attrs,4,sameClass . usesClass,0.156055,250
+attrs,4,usesClass . sameClass,0.151488,168
+attrs,4,other: ?e calls ?b AND ?a changed ?e AND ?b cochange ?e,0.147929,75
+attrs,4,other: ?e calls ?b AND ?a changed ?e AND ?e cochange ?b,0.147929,75
+attrs,4,other: ?e calls ?b AND ?a changed ?e AND ?b sameFile ?e,0.14658,135
+attrs,4,other: ?e calls ?b AND ?a changed ?e AND ?e sameFile ?b,0.14658,135
+attrs,4,sameClass . usesClass^-1,0.142129,223
+attrs,4,usesClass . usesClass,0.138831,133
+attrs,4,sameClass,0.133444,241
+attrs,4,other: ?a changed ?f AND ?b sameClass ?f AND ?f usesClass ?b,0.132927,109
+attrs,4,other: ?a changed ?e AND ?e sameClass ?b AND ?e usesClass ?b,0.132927,109
+attrs,4,usesClass^-1,0.129056,179
+attrs,4,calls^-1,0.126489,138
+attrs,4,usesClass^-1 . usesClass^-1,0.125526,179
+attrs,4,usesClass,0.122594,121
+attrs,4,other: ?f calls ?b AND ?a changed ?f AND ?b cochangeOften ?f,0.115385,15
+attrs,4,other: ?e calls ?b AND ?a changed ?e AND ?e cochangeOften ?b,0.115385,15
+attrs,4,calls . cochangeOften,0.105793,210
+attrs,4,other: ?a changed ?f AND ?b sameClass ?f AND ?b usesClass ?f,0.103704,70
+attrs,4,other: ?a changed ?f AND ?f sameClass ?b AND ?b usesClass ?f,0.103704,70
+attrs,4,usesClass . cochangeOften,0.099804,51
+attrs,4,cochangeOften . calls^-1,0.093474,318
+attrs,4,other: ?a changed ?f AND ?f cochange ?b AND ?b sameFile ?f,0.091993,324
+attrs,4,other: ?a changed ?f AND ?f cochange ?b AND ?f sameFile ?b,0.091993,324
+attrs,4,other: ?a changed ?f AND ?b cochange ?f AND ?b sameFile ?f,0.091993,324
+attrs,4,other: ?a changed ?f AND ?b cochange ?f AND ?f sameFile ?b,0.091993,324
+attrs,4,usesClass^-1 . calls^-1,0.090909,137
+attrs,4,cochange . usesClass^-1,0.087373,301
+attrs,4,cochange . sameClass,0.08647,317
+attrs,4,usesClass . sameFile,0.084795,232
+attrs,4,calls^-1 . calls^-1,0.078696,99
+attrs,4,calls . cochange,0.076704,323
+attrs,4,cochange . calls,0.076653,327
+attrs,4,usesClass^-1 . sameFile,0.076226,345
+attrs,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?b sameFile ?f,0.075397,95
+attrs,4,other: ?a changed ?f AND ?b cochangeOften ?f AND ?f sameFile ?b,0.075397,95
+attrs,4,other: ?a changed ?f AND ?f cochangeOften ?b AND ?f sameFile ?b,0.075397,95
+attrs,4,other: ?a changed ?f AND ?f cochangeOften ?b AND ?b sameFile ?f,0.075397,95
+attrs,4,cochangeOften . calls,0.075347,103
+attrs,4,cochange . usesClass,0.074149,366
+attrs,4,usesClass . cochange,0.073818,139
+attrs,4,sameClass . sameFile,0.073127,366
+attrs,4,sameClass . cochangeOften,0.07075,67
+attrs,4,sameFile . usesClass,0.065641,589
+attrs,4,sameFile . sameClass,0.064851,600
+attrs,4,cochange . calls^-1,0.064521,433
+attrs,4,cochange,0.061758,333
+attrs,4,usesClass^-1 . calls,0.061292,92
+attrs,4,usesClass . calls,0.059098,38
+attrs,4,sameFile . usesClass^-1,0.058768,628
+attrs,4,calls^-1 . cochangeOften,0.058061,94
+attrs,4,other: ?a changed ?f AND ?f usesClass ?b AND ?b usesClass ?f,0.05698,20
+attrs,4,sameClass . cochange,0.056733,190
+attrs,4,usesClass^-1 . cochange,0.0547,302
+attrs,4,cochangeOften . cochangeOften,0.054626,516
+attrs,4,cochangeOften,0.054489,105
+attrs,4,cochangeOften . sameFile,0.05431,482
+attrs,4,usesClass^-1 . cochangeOften,0.054031,128
+attrs,4,calls . sameFile,0.052297,378
+attrs,4,calls^-1 . usesClass,0.052251,65
+attrs,4,sameFile . sameFile,0.052093,753
+attrs,4,cochangeOften . usesClass,0.050115,87
+attrs,4,cochangeOften . cochange,0.050087,516
+attrs,4,sameFile,0.049063,707
+attrs,4,calls^-1 . usesClass^-1,0.048214,27
+attrs,4,sameFile . calls,0.046137,535
+attrs,4,sameClass . calls,0.04422,57
+attrs,4,cochange . cochangeOften,0.044206,568
+attrs,4,calls^-1 . sameClass,0.04416,31
+attrs,4,calls^-1 . cochange,0.04388,209
+attrs,4,cochange . sameFile,0.043693,565
+attrs,4,cochangeOften . usesClass^-1,0.043027,29
+attrs,4,cochangeOften . sameClass,0.041968,29
+attrs,4,sameFile . calls^-1,0.041236,586
+attrs,4,cochange . cochange,0.041163,582
+attrs,4,calls^-1 . sameFile,0.038736,244
+attrs,4,sameFile . cochangeOften,0.031059,600
+attrs,4,sameFile . cochange,0.030624,740

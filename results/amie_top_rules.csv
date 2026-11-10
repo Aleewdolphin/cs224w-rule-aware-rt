@@ -1,0 +1,16 @@
+template,description,std_confidence,support,head_coverage
+overrides^-1 . overrides,"If the fix changes g, and h overrides f, and h overrides g, it also changes f.",1.0,96,0.034808
+overrides^-1,"If the fix changes g, and g overrides f, it also changes f.",0.43949,69,0.025018
+overrides,"If the fix changes g, and f overrides g, it also changes f.",0.396122,143,0.051849
+overrides . overrides^-1,"If the fix changes g, and f overrides h, and g overrides h, it also changes f.",0.380952,248,0.08992
+calls^-1 . calls,"If the fix changes g, and h calls f, and h calls g, it also changes f.",0.270246,614,0.222625
+calls,"If the fix changes g, and f calls g, it also changes f.",0.259057,379,0.137418
+calls . calls^-1,"If the fix changes g, and f calls h, and g calls h, it also changes f.",0.241705,1049,0.380348
+calls . calls,"If the fix changes g, and f calls h, and h calls g, it also changes f.",0.214604,241,0.087382
+calls^-1,"If the fix changes g, and g calls f, it also changes f.",0.158614,325,0.117839
+sameClass . sameClass,"If the fix changes g, and f and h are methods of the same class, and h and g are methods of the same class, it also changes f.",0.147117,1707,0.618927
+sameClass . calls^-1,"If the fix changes g, and f and h are methods of the same class, and g calls h, it also changes f.",0.142857,83,0.030094
+usesClass . calls^-1,"If the fix changes g, and f uses the class that defines h, and g calls h, it also changes f.",0.139579,73,0.026468
+overrides^-1 . sameClass,"If the fix changes g, and h overrides f, and g and h are methods of the same class, it also changes f.",0.133739,44,0.015954
+sameFile . overrides,"If the fix changes g, and f and h are in the same file, and h overrides g, it also changes f.",0.133472,386,0.139956
+usesClass^-1 . overrides,"If the fix changes g, and h uses the class that defines f, and h overrides g, it also changes f.",0.132302,77,0.027919
