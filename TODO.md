@@ -7,9 +7,16 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 ### High
 
 - [ ] **Check that RT reads our time columns as datetimes** (owner: Annie/Owen; marker `rt-time-dtype`, notebook 01 cell 17 and notebook 02 cell 9) — **do before trusting any RT number**
+  Notebook 03 writes `rule_links.time` as `datetime64[ns]`; notebook 01's tables are still `[us]`.
   RT hides future rows (including the fix's new function versions and co-change pairs) per prediction, but only for time columns it reads as datetimes; `db_cutoff=None` only disables an extra global cut. RT's Rust sampler asserts nanosecond datetimes, and our exports write `datetime64[us]` (pandas 3; Annie's zip too). If preprocessing treats a column as "no timestamp", its rows are "visible from every seed time", i.e. everything leaks. Notebook 02 prints the preprocessing log only on failure, so the warning would be hidden: print it always and check for that message, or cast time columns to `datetime64[ns]` in the export.
 
 ### Medium
+
+- [ ] **RuleLinks are dominated by same-class links** (owner: Abraham; notebook 03 section 9)
+  At the validation-chosen setting (pooled rules, one link, confidence >= 0.1) each issue has 365-994 rule links, and `sameClass` (confidence 0.11) makes up 80-90% of them; RT already sees class membership through `functions.class_id`. Decide with Annie/Owen whether rule attention and the consistency loss should use all links (each carries `confidence`, so they can filter) or whether the export should drop dense, low-confidence templates. Revisit the threshold once RT's own validation score can tune it.
+
+- [ ] **Two-link rules are mined but not exported** (owner: Abraham; notebook 03 sections 5 and 9)
+  The strongest rules have two links: `overrides^-1 . overrides` (two overrides of the same parent method change together, confidence 1.0, support 96), `overrides . overrides^-1` (0.38), `calls^-1 . calls` (0.27). The rule-propagation baseline picked one-link rules on validation, so the export has only those. Try exporting the two-link rules above about 0.2 for RT, where the per-template attention weight can down-weight them instead of a fixed formula.
 
 - [ ] **IDF is fitted on every function version** (owner: Annie/Owen; marker `idf-versions`, cell 10)
   Includes future versions (mild leakage, no labels), and about 85% of versions are unchanged copies from file touches, so tokens in often-touched files get down-weighted. Try fitting on one version per lineage, or only on versions with real code changes (same root cause as co-change: use `modified` / lineage consistently).
@@ -30,6 +37,9 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
   About 90% of `functions` rows (jupyter-ai) are superseded by a newer row, and with no end time RT can't tell which version is current at the issue's time. Export only versions with real code changes (`modified`), shrinking the tables about 6-10x. Same root cause as `cochange-modified`.
 
 ### Low
+
+- [ ] **Rerunning notebook 01 drops a repo's rule tables** (owner: Abraham; notebook 03)
+  01 rewrites `manifest.yaml` and `db/`, so `rules` / `rule_links` disappear until 03 runs again over all repos. Fine while 01 and 03 always run together (CONTRIBUTING rebuild loop); fold into the driver script (`run_repos.sh` item below).
 
 - [ ] **Script to run notebook 01 over all repos** (owner: Annie, data pipeline; suggested file `scripts/run_repos.sh`)
   The notebook handles one repo per run (`GREPO_REPO`), and the per-repo runs, `notebooks/runs/*.ipynb` and the zip were made by hand. A driver script would: run 01 for each repo given (default: twine, jupyter-ai, dynaconf, attrs) with `jupyter nbconvert --execute --output-dir notebooks/runs --output <repo>.ipynb`; keep going if one repo fails and list failures at the end; optionally build `data/grepo_relbench.zip`. Loop around the notebook rather than inside it (cells share globals; memory; per-repo failures). Then point the rebuild loop in CONTRIBUTING.md at the script. Papermill is an alternative to the env var.
@@ -80,6 +90,11 @@ Not code changes; things the report has to say.
 - **Coverage caps RT's Recall.** RT only scores the shortlist, and Recall divides by all changed functions, so RT's Recall can't exceed shortlist coverage (jupyter-ai test about 0.80). Report coverage next to every RT number, ideally also Recall among covered functions.
 
 - **RT gets TF-IDF as an input.** The `candidates` table carries `text_score` and `text_rank`, so "RT beats TF-IDF" means RT improves on TF-IDF. Say so, and ideally add an ablation without those columns.
+
+- **Rules (notebook 03).** Mined with AMIE 4.0.0 (cite AMIE 3, ESWC 2020; the proposal says 3.5, footnote it). We filter on *standard* confidence: each training issue's set of changed functions is complete, so PCA confidence's open-world assumption doesn't apply. AMIE 4.0 needs `-enstd` to compute it, and `-minis 1 -minc 0` so small repos and low-confidence rules aren't dropped by its defaults.
+- **Self-support.** A training fix co-changes its own functions, so naive mining lets each label support its own co-change rule: `cochangeOften` confidence 0.140 with those facts vs 0.068 without (support 859 vs 221). We drop facts between two changed functions of an issue that appear after the issue was filed.
+- **How many rules clear 0.5 (Oct 30 decision).** One-link rules: none, pooled or per repo, except one on dynaconf (the strongest pooled is `overrides`, 0.44). Two-link rules: 5 pooled (some need labels at inference), including "two overrides of the same parent method change together" (1.0). So AMIE finds few confident rules, which supports the plan's fallback: hand-written rule types, scored by AMIE.
+- **Rule propagation does not beat TF-IDF on test.** Pooled val+test: val R@10 0.558 vs 0.524 (TF-IDF), test 0.407 vs 0.407; graph smoothing from 01 is better on test (0.424). The plain sum over rules (lambda = 1) hurts (val R@10 0.22 at low thresholds) because dense rules swamp the text score.
 
 ## Questions for the team
 

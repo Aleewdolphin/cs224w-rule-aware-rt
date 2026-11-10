@@ -16,6 +16,14 @@ nbstripout --install --attributes .gitattributes   # one-time git setup: strips 
 - **After pulling a change to `requirements.txt`, rerun `pip install -r requirements.txt`** (fast: installed packages are skipped). The `nbstripout --install` step only needs to happen once per clone.
 - macOS python.org installs: if the GREPO download fails with `CERTIFICATE_VERIFY_FAILED`, run `"/Applications/Python 3.x/Install Certificates.command"` once.
 - RT (`notebooks/02_rt_colab.ipynb`) needs an L4 or A100 in Colab. The free T4 doesn't work.
+- AMIE (`notebooks/03_amie_rules.ipynb`) needs Java 11+ and the AMIE 4.0.0 jar, neither of which pip can install:
+  ```bash
+  brew install openjdk            # macOS; keg-only, notebook 03 finds /opt/homebrew/opt/openjdk/bin/java
+  mkdir -p tools/amie && curl -L -o tools/amie/amie4.0.0.jar \
+    https://github.com/dig-team/AMIE/releases/download/v4.0.0/amie4.0.0.jar
+  shasum -a 256 tools/amie/amie4.0.0.jar   # bbf65ef5b54f896a7c6d05e3faeaf5b58262e3828e61ae6dc3f3c71c932b8485
+  ```
+  `tools/` is gitignored (the jar is 96 MB). Set `JAVA=` or `AMIE_JAR=` if yours live elsewhere.
 
 ## Branches and pull requests
 
@@ -57,8 +65,10 @@ cd notebooks
 for r in twine jupyter-ai dynaconf attrs; do
   GREPO_REPO=$r jupyter nbconvert --to notebook --execute 01_grepo_pipeline.ipynb --output /tmp/01_$r.ipynb
 done
+jupyter nbconvert --to notebook --execute 03_amie_rules.ipynb --output-dir runs   # rules for all repos at once
 cd ../data && rm -f grepo_relbench.zip && zip -rq grepo_relbench.zip relbench/
 ```
+Notebook 03 must run after notebook 01 on **every** repo, since it mines pooled over them and writes `rules` / `rule_links` into each export; rerunning 01 on a repo drops its rule tables until 03 runs again. Each export's `provenance.json` records the commit of each step (and AMIE's exact command lines). When running from a copy that is not a git checkout, set `GIT_COMMIT=<hash>` so provenance stays traceable. Name archived zips `grepo_relbench_<date>_<commit>.zip`.
 Then replace the file in the Drive folder, keeping the same name, and post in the team chat which commit it was built from.
 
 **Running notebook 02:** Colab → *Runtime → Change runtime type → L4* (needs Colab Pro or GCP; the free T4 can't run RT) → *Run all*. Check that the quickstart AUROC is about 0.826 before trusting anything else. **Download the result CSVs from the Files panel before the session ends**, then commit them to `results/`.
