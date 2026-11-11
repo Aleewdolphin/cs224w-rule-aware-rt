@@ -10,6 +10,8 @@ pyyaml
 jupyter
 relbench @ git+https://github.com/stanford-star/relbench
 relational-transformer
+pytest      # dev tool: unit tests (see README)
+ruff        # dev tool: lint
 nbstripout  # dev tool: strips notebook outputs on commit (see CONTRIBUTING.md)
 # Not pip-installable, needed by notebooks/03_amie_rules.ipynb (see CONTRIBUTING.md):
 #   Java 11+ (macOS: brew install openjdk)

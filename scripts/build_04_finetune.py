@@ -1,4 +1,10 @@
+import sys
+from pathlib import Path
+
 import nbformat as nbf
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sync_colab_package import package_cell_source  # noqa: E402
 
 cells = []
 md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
@@ -34,6 +40,8 @@ code(r"""
 %pip install -q relational-transformer "relbench>=3"
 """)
 
+cells.append(nbf.v4.new_code_cell(package_cell_source()))  # Recall@K and losses from rule_aware_rt/
+
 code(r"""
 import json
 import subprocess
@@ -46,6 +54,8 @@ import numpy as np
 import pandas as pd
 import torch
 from sklearn.metrics import roc_auc_score
+
+from rule_aware_rt import recall_at_ks_from_labels
 
 assert torch.cuda.is_available(), "no GPU: Runtime -> Change runtime type -> L4"
 assert torch.cuda.get_device_capability()[0] >= 8, (
@@ -216,11 +226,12 @@ def recall_rows(repo, split, pred, methods):
     rows = []
     for issue_id in gold.index[gold.split == split]:
         g = df[df.issue_id == issue_id]
-        orders = {m: g.sort_values([m, "text_rank"], ascending=[False, True]) for m in methods}
-        orders["TF-IDF text match"] = g.sort_values("text_rank")
-        for method, order in orders.items():
+        scores = {m: g[m].values for m in methods}
+        scores["TF-IDF text match"] = -g.text_rank.values
+        for method, s in scores.items():  # ties broken by TF-IDF rank
             rows.append({"repo": repo, "split": split, "issue_id": issue_id, "method": method,
-                         **{f"R@{k}": order.changed.values[:k].sum() / gold.n_gold[issue_id] for k in (1, 5, 10)}})
+                         **recall_at_ks_from_labels(s, g.changed.values, ks=(1, 5, 10),
+                                                    n_gold=gold.n_gold[issue_id], tiebreak=g.text_rank.values)})
     return rows
 
 MODELS = {"RT-J zero-shot": base_model, "RT-J fine-tuned": tuned_model}
@@ -268,5 +279,7 @@ nb = nbf.v4.new_notebook(cells=cells, metadata={
     "accelerator": "GPU",
     "colab": {"gpuType": "L4", "provenance": []},
 })
+for i, c in enumerate(nb.cells):
+    c.id = f"cell-{i:02d}"  # stable ids, so rebuilding gives a clean diff
 nbf.write(nb, "notebooks/04_rt_finetune.ipynb")
 print("written")
