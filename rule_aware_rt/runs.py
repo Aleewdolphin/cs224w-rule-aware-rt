@@ -1,0 +1,702 @@
+"""Bookkeeping for the experiment pipeline: where things live, what they are called, and how they are written.
+
+Read `notes/pipeline.md` first; this file is the code behind it. Nothing here trains or scores a model.
+
+    WHERE          drive_root, export_zip, rule_zip, run_dir          paths on the shared Drive folder
+    NAMES          git_info, build_id, run_id                         ids carry the commit that made them
+    FINGERPRINT    export_fingerprint, dataset_fingerprint            "same evaluation issues and shortlist?"
+    WRITING        drive_write                                        the ONLY function that writes to Drive
+    EXPERIMENTS    load_experiment, expand_grid, todo                 the experiment file and its list of runs
+    DATASETS       load_dataset, check_dataset, assemble_dataset      exports + rule build + view -> folder for RT
+    RUNS           start_run, save_run, list_runs, candidate_frame    the run folder: run.json, per_candidate.parquet
+    STUB MODEL     stub_scores                                        scores from a hash: tests the pipeline, no GPU
+
+This module is imported from the clone (laptop: the checkout; Colab: /content/repo). It is deliberately NOT
+part of the copy that `scripts/sync_colab_package.py` embeds into notebooks 02 and 04, and
+`rule_aware_rt/__init__.py` does not import it. Recall@K lives in `rule_aware_rt/metrics.py` only.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import uuid
+import zipfile
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+import yaml
+
+DRIVE_ENV = "CS224W_DRIVE"
+COLAB_DRIVE = "/content/drive/MyDrive/CS224W"
+DRIVE_FOLDERS = ("builds/repos", "builds/rules", "runs", "cache")
+SPLITS = ("train", "val", "test")
+EVAL_SPLITS = ("val", "test")
+PER_CANDIDATE_COLUMNS = ["repo", "tier", "split", "issue_id", "function_id", "score", "label", "n_gold", "tiebreak"]
+RULE_TABLES = {
+    "rules": {"pkey": "rule_id", "time_col": None, "fkeys": {}},
+    "rule_links": {"pkey": None, "time_col": "time",
+                   "fkeys": {"issue_id": "issues", "function_id": "functions", "other_function_id": "functions",
+                             "rule_id": "rules"}},
+}
+# `smoke: true` in an experiment file means exactly this (section "File formats" of notes/pipeline.md).
+SMOKE = {"repos": ["twine"], "issues": {"train": 12, "val": 4, "test": 4}, "ctx": 256, "steps": 20}
+# Switches that exist in the file format but are not switched on yet. Each needs its own short Colab test first.
+NOT_AVAILABLE = "not available yet (it is switched on only after its own Colab test; see notes/pipeline.md)"
+
+
+class PipelineError(RuntimeError):
+    """A refusal with a message written for the person at the keyboard."""
+
+
+# =====================================================================================================
+# WHERE: the shared Drive folder
+# =====================================================================================================
+
+def drive_root(must_exist: bool = True) -> Path:
+    """The team's Drive folder: `$CS224W_DRIVE` on a laptop, the mounted folder in Colab. Nothing else is hard-coded."""
+    value = os.environ.get(DRIVE_ENV)
+    if not value:
+        if Path(COLAB_DRIVE).exists():
+            return Path(COLAB_DRIVE)
+        raise PipelineError(
+            f"${DRIVE_ENV} is not set. Point it at the team's CS224W Drive folder, for example\n"
+            f'    export {DRIVE_ENV}="$HOME/Library/CloudStorage/GoogleDrive-<you>/My Drive/CS224W"\n'
+            "(in Colab the notebook mounts Drive for you). See notes/pipeline.md, 'One-time setup'.")
+    root = Path(value).expanduser()
+    if must_exist and not root.is_dir():
+        raise PipelineError(f"${DRIVE_ENV} points at {root}, which is not a folder.")
+    return root
+
+
+def export_zip(drive: Path, repo: str, export_id: str) -> Path:
+    return Path(drive) / "builds" / "repos" / repo / f"{export_id}.zip"
+
+
+def rule_zip(drive: Path, rule_id: str) -> Path:
+    return Path(drive) / "builds" / "rules" / f"{rule_id}.zip"
+
+
+def run_dir(drive: Path, run: str) -> Path:
+    return Path(drive) / "runs" / run
+
+
+def repo_of_export(export_id: str) -> str:
+    """`twine_2026-11-11_ab12cd3` -> `twine` (repository names may contain `_`, dates and commits do not)."""
+    return export_id.rsplit("_", 2)[0]
+
+
+# =====================================================================================================
+# NAMES: ids carry the commit
+# =====================================================================================================
+
+def _git(root: Path, *args: str) -> str:
+    res = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    return res.stdout.strip() if res.returncode == 0 else ""
+
+
+def git_info(root: Path) -> dict:
+    """Commit, branch and whether the checkout has uncommitted changes.
+
+    `notebooks/runs/` is left out of the dirty check: those files are the saved output of a build, so building
+    changes them by design. `GIT_COMMIT` / `GIT_BRANCH` override what git says, for a copy that is not a checkout.
+    """
+    root = Path(root)
+    commit = os.environ.get("GIT_COMMIT") or _git(root, "rev-parse", "HEAD") or "unknown"
+    branch = os.environ.get("GIT_BRANCH") or _git(root, "rev-parse", "--abbrev-ref", "HEAD") or "unknown"
+    dirty = bool(_git(root, "status", "--porcelain", "--untracked-files=no", "--", ".", ":!notebooks/runs"))
+    return {"commit": commit, "commit7": commit[:7], "branch": branch, "dirty": dirty}
+
+
+def is_on_main(root: Path, commit: str) -> bool:
+    """True if `commit` is part of main, as far as this checkout knows (`origin/main`, else local `main`)."""
+    for ref in ("origin/main", "main"):
+        if _git(root, "rev-parse", "--verify", "--quiet", ref):
+            res = subprocess.run(["git", "merge-base", "--is-ancestor", commit, ref], cwd=root, capture_output=True)
+            return res.returncode == 0
+    return False
+
+
+def commit_tag(git: dict) -> str:
+    return git["commit7"] + ("-dirty" if git["dirty"] else "")
+
+
+def build_id(name: str, git: dict, day: str | None = None) -> str:
+    """`<repo or pool>_<date>_<commit7>`: a build made by other code gets another name, so nothing is overwritten."""
+    return f"{name}_{day or date.today().isoformat()}_{commit_tag(git)}"
+
+
+def run_id(experiment: str, arm: str, seed: int, git: dict) -> str:
+    """`<experiment>__<arm>__s<seed>__<commit7>`: two branches running an experiment of the same name cannot collide."""
+    for part in (experiment, arm):
+        if "__" in part or "/" in part:
+            raise PipelineError(f"{part!r}: experiment and arm names must not contain '__' or '/'")
+    return f"{experiment}__{arm}__s{seed}__{commit_tag(git)}"
+
+
+# =====================================================================================================
+# FINGERPRINT: do two exports have the same evaluation issues and shortlist?
+# =====================================================================================================
+
+FINGERPRINT_FILES = ("tasks/candidate-changed/val.parquet", "tasks/candidate-changed/test.parquet",
+                     "eval_issue_gold.parquet")
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def export_fingerprint(export_dir: Path) -> str:
+    """sha256 over the rows of an export's validation and test candidates and its per-issue gold counts.
+
+    It changes when the shortlist or the split changes, and only then: rule tables are not part of it. Runs with
+    different fingerprints were scored on different candidates and are never compared. The hash is over the rows
+    (as CSV text), not the parquet bytes, so it does not depend on the pyarrow version that wrote the files.
+    """
+    import pandas as pd
+
+    h = hashlib.sha256()
+    for name in FINGERPRINT_FILES:
+        df = pd.read_parquet(Path(export_dir) / name)
+        h.update(name.encode())
+        h.update(df.to_csv(index=False, date_format="%Y-%m-%dT%H:%M:%S.%f").encode())
+    return h.hexdigest()
+
+
+def dataset_fingerprint(fingerprints: dict[str, str]) -> str:
+    """One sha256 for a dataset: over its repositories' fingerprints, in name order."""
+    text = "\n".join(f"{repo}:{fp}" for repo, fp in sorted(fingerprints.items()))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+# =====================================================================================================
+# WRITING: the one function that writes to the shared Drive
+# =====================================================================================================
+
+def _run_is_done(folder: Path) -> bool:
+    try:
+        return json.loads((folder / "run.json").read_text())["status"] == "done"
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def drive_write(dest: Path, data: bytes | str | None = None, *, src: Path | None = None,
+                replace_in_unfinished_run: bool = False) -> Path:
+    """Write one file to the shared Drive. Every script and notebook writes to Drive through this function.
+
+    The file is written under a temporary name and then renamed, so nobody ever reads half a file. If `dest`
+    already exists the write is REFUSED: builds and runs get new names instead of being overwritten.
+
+    The one exception, `replace_in_unfinished_run=True`: a file inside `runs/<run_id>/` may be replaced while
+    that run's `run.json` does not say `done` (its status and log are updated as it goes). Once a run is done,
+    its folder is frozen like everything else.
+
+    Pass the content as `data` (bytes or text) or the path of a local file as `src`.
+    """
+    dest = Path(dest)
+    if (data is None) == (src is None):
+        raise ValueError("pass exactly one of data= or src=")
+    if dest.exists():
+        if not replace_in_unfinished_run:
+            raise PipelineError(
+                f"refusing to overwrite {dest}\nNothing on the shared Drive is rewritten: a new build or run gets "
+                "a new name. If this file is the result of a failed attempt, ask before deleting it by hand.")
+        if dest.parent.parent.name != "runs":
+            raise PipelineError(f"refusing to replace {dest}: only files directly inside runs/<run_id>/ may be replaced")
+        if _run_is_done(dest.parent):
+            raise PipelineError(f"refusing to change {dest}: run {dest.parent.name} is done, and a done run is frozen")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f".{dest.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        if src is not None:
+            shutil.copyfile(src, tmp)
+        elif isinstance(data, str):
+            tmp.write_text(data, encoding="utf-8")
+        else:
+            tmp.write_bytes(data)
+        if replace_in_unfinished_run:
+            os.replace(tmp, dest)
+        else:
+            try:
+                os.link(tmp, dest)   # fails if dest appeared meanwhile, which a plain rename would not
+                tmp.unlink()
+            except FileExistsError:
+                raise PipelineError(f"refusing to overwrite {dest}: it appeared while this file was being written") from None
+            except OSError:          # a file system without hard links (Drive in Colab): check, then rename
+                if dest.exists():
+                    raise PipelineError(f"refusing to overwrite {dest}: it appeared while this file was being written") from None
+                os.rename(tmp, dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+    return dest
+
+
+def zip_folder(folder: Path, zip_path: Path, skip: tuple[str, ...] = ()) -> Path:
+    """Zip a folder's contents (paths relative to the folder), in name order, with fixed dates: same files, same zip."""
+    folder, zip_path = Path(folder), Path(zip_path)
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+            rel = path.relative_to(folder).as_posix()
+            if any(rel == s or rel.startswith(s.rstrip("/") + "/") for s in skip) or path.name == ".DS_Store":
+                continue
+            info = zipfile.ZipInfo(rel, date_time=(2020, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, path.read_bytes())
+    return zip_path
+
+
+def cache_dir() -> Path:
+    """Where zips from Drive are unpacked on this machine (`$CS224W_CACHE`, else a folder in the temp directory)."""
+    return Path(os.environ.get("CS224W_CACHE") or Path(tempfile.gettempdir()) / "cs224w_cache")
+
+
+def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = None) -> Path:
+    """Unpack a build zip from Drive into the local cache (once) and return the folder. Checks the sha256 if given."""
+    zip_path = Path(zip_path)
+    if not zip_path.exists():
+        raise PipelineError(f"{zip_path} is not on Drive. Was it published? (python scripts/build_data.py --publish)")
+    dest = Path(into) if into else cache_dir() / zip_path.stem
+    marker = dest / ".unpacked"
+    if marker.exists() and (sha256 is None or marker.read_text().strip() == sha256):
+        return dest
+    actual = sha256_file(zip_path)
+    if sha256 and actual != sha256:
+        raise PipelineError(f"{zip_path.name}: sha256 is {actual[:12]}..., the dataset file says {sha256[:12]}... "
+                            "The file on Drive is not the one the dataset was made from.")
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    with zipfile.ZipFile(zip_path) as z:
+        z.extractall(dest)
+    marker.write_text(actual + "\n")
+    return dest
+
+
+# =====================================================================================================
+# EXPERIMENTS: the experiment file and its list of runs
+# =====================================================================================================
+
+MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
+                  "select_by": "val_auroc", "eval_seed": 0}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes"}
+
+
+def load_experiment(name: str, root: Path) -> dict:
+    """Read and check `experiments/<name>.yaml`. Returns it with defaults filled in and `name` added.
+
+    Switches that are not switched on yet are refused here, with the name of the switch.
+    """
+    path = Path(root) / "experiments" / f"{name}.yaml"
+    if not path.exists():
+        have = sorted(p.stem for p in (Path(root) / "experiments").glob("*.yaml"))
+        raise PipelineError(f"no experiments/{name}.yaml in this checkout. Experiments here: {', '.join(have) or 'none'}")
+    exp = yaml.safe_load(path.read_text()) or {}
+    unknown = set(exp) - {"dataset", "smoke", "model", "grid", "baseline_arm", "outcome", "cache", "description"}
+    if unknown:
+        raise PipelineError(f"experiments/{name}.yaml: unknown keys {sorted(unknown)}")
+    for key in ("dataset", "grid"):
+        if key not in exp:
+            raise PipelineError(f"experiments/{name}.yaml: missing '{key}'")
+    model = {**MODEL_DEFAULTS, **(exp.get("model") or {})}
+    unknown = set(model) - set(MODEL_DEFAULTS)
+    if unknown:
+        raise PipelineError(f"experiments/{name}.yaml: unknown model keys {sorted(unknown)}")
+    exp["name"], exp["model"], exp["smoke"] = name, model, bool(exp.get("smoke", False))
+    stub = model["init"] == "stub"
+
+    if exp.get("cache"):
+        raise PipelineError(f"experiments/{name}.yaml: `cache: true` is {NOT_AVAILABLE}")
+    if str(model["init"]).startswith("run:"):
+        raise PipelineError(f"experiments/{name}.yaml: `init: run:<run_id>` (re-scoring) is {NOT_AVAILABLE}")
+    if model["init"] not in ("rt-j", "stub"):
+        raise PipelineError(f"experiments/{name}.yaml: model.init must be rt-j or stub, not {model['init']!r}")
+    if not stub and not model["train"]:
+        raise PipelineError(f"experiments/{name}.yaml: `train: false` (zero-shot as its own run) is {NOT_AVAILABLE}")
+    if model["select_by"] != "val_auroc":
+        raise PipelineError(f"experiments/{name}.yaml: `select_by: {model['select_by']}` is {NOT_AVAILABLE}; "
+                            "RT's trainer selects the checkpoint by val_auroc")
+    if exp["smoke"]:
+        model["ctx"], model["steps"], model["passes"] = SMOKE["ctx"], SMOKE["steps"], None
+    if not stub and model["steps"] is None and model["passes"] is None:
+        raise PipelineError(f"experiments/{name}.yaml: give model.steps (or model.passes)")
+
+    grid = exp["grid"]
+    arms, seeds = grid.get("arm"), grid.get("seed", [0])
+    if not isinstance(arms, dict) or not arms:
+        raise PipelineError(f"experiments/{name}.yaml: grid.arm must name at least one arm")
+    if set(grid) - {"arm", "seed"}:
+        raise PipelineError(f"experiments/{name}.yaml: grid may hold only 'arm' and 'seed'")
+    for arm, cfg in arms.items():
+        view = (cfg or {}).get("view") or {}
+        if set(cfg or {}) - {"view"} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
+            raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
+                                "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...])")
+        if view["tables"] == "plain" and len(view) > 1:
+            raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings")
+    if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
+        raise PipelineError(f"experiments/{name}.yaml: grid.seed must be a list of different whole numbers")
+    exp["grid"] = {"arm": {a: {"view": dict(c["view"])} for a, c in arms.items()}, "seed": list(seeds)}
+    if exp.get("baseline_arm") is not None and exp["baseline_arm"] not in arms:
+        raise PipelineError(f"experiments/{name}.yaml: baseline_arm {exp['baseline_arm']!r} is not one of the arms")
+    return exp
+
+
+def config_of(exp: dict) -> dict:
+    """The part of an experiment file that decides what a run does (everything except notes filled in afterwards)."""
+    return {k: exp[k] for k in ("dataset", "smoke", "model", "grid", "baseline_arm") if k in exp}
+
+
+def config_hash(config: dict) -> str:
+    return hashlib.sha256(json.dumps(config, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def expand_grid(exp: dict) -> list[dict]:
+    """Every run of an experiment, in a fixed order: arms as written in the file, then seeds."""
+    return [{"arm": arm, "seed": seed, "view": exp["grid"]["arm"][arm]["view"]}
+            for arm in exp["grid"]["arm"] for seed in exp["grid"]["seed"]]
+
+
+def parse_shard(shard: str | None) -> tuple[int, int]:
+    """`"0/2"` -> (0, 2): this tab takes every second run, starting with the first. None -> all runs."""
+    if not shard:
+        return 0, 1
+    try:
+        i, n = (int(x) for x in str(shard).split("/"))
+    except ValueError:
+        raise PipelineError(f'SHARD must look like "0/2" (this tab, number of tabs), not {shard!r}') from None
+    if not 0 <= i < n:
+        raise PipelineError(f"SHARD {shard!r}: the first number must be below the second")
+    return i, n
+
+
+def read_run_json(folder: Path) -> dict | None:
+    try:
+        return json.loads((Path(folder) / "run.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def todo(exp: dict, git: dict, drive: Path, shard: str | None = None, claim: bool = False) -> dict:
+    """The experiment's to-do list: its grid (git) minus the finished run folders on Drive AT THIS COMMIT.
+
+    Returns {"runs": [...], "done": n, "next": run or None, "elsewhere": [run ids at other commits], "line": str}.
+    A run whose folder says `running` or `failed` is not done: it is picked up again (and resumes).
+    """
+    if claim:
+        raise PipelineError(f"CLAIM = True (several tabs sharing one to-do list) is {NOT_AVAILABLE}. "
+                            'Until then use one tab, or SHARD = "0/2" in one tab and "1/2" in the other.')
+    i, n = parse_shard(shard)
+    runs = []
+    for k, r in enumerate(expand_grid(exp)):
+        if k % n != i:
+            continue
+        rid = run_id(exp["name"], r["arm"], r["seed"], git)
+        state = read_run_json(run_dir(drive, rid))
+        runs.append({**r, "run_id": rid, "status": state["status"] if state else "not started"})
+    done = sum(r["status"] == "done" for r in runs)
+    nxt = next((r for r in runs if r["status"] != "done"), None)
+    here = {r["run_id"] for r in runs}
+    elsewhere = sorted(p.name for p in (Path(drive) / "runs").glob(f"{exp['name']}__*")
+                       if p.name not in here and p.name.rsplit("__", 1)[-1] != commit_tag(git))
+    part = f" (shard {shard})" if n > 1 else ""
+    head = f"experiment {exp['name']} @ {commit_tag(git)}{part}: {len(runs)} runs, {done} done"
+    line = f"{head} → {nxt['run_id']}" if nxt else f"{head}: nothing to do"
+    return {"runs": runs, "done": done, "next": nxt, "elsewhere": elsewhere, "line": line}
+
+
+# =====================================================================================================
+# DATASETS: exports + rule build + view -> the folder RT reads
+# =====================================================================================================
+
+def load_dataset(name: str, root: Path) -> dict:
+    """Read `datasets/<name>.yaml`: which export of each repository, its tier and fingerprint, and the rule build."""
+    path = Path(root) / "datasets" / f"{name}.yaml"
+    if not path.exists():
+        have = sorted(p.stem for p in (Path(root) / "datasets").glob("*.yaml"))
+        raise PipelineError(f"no datasets/{name}.yaml in this checkout. Datasets here: {', '.join(have) or 'none'}")
+    ds = yaml.safe_load(path.read_text())
+    ds["name"] = name
+    for repo, e in ds["exports"].items():
+        if e.get("tier") not in ("familiar", "unseen"):
+            raise PipelineError(f"datasets/{name}.yaml, {repo}: tier must be familiar or unseen")
+    ds["fingerprint"] = dataset_fingerprint({r: e["fingerprint"] for r, e in ds["exports"].items()})
+    return ds
+
+
+def check_dataset(dataset: dict, manifest: dict) -> None:
+    """Refuse a dataset whose rule build does not belong to its exports. Three checks, each with its reason.
+
+    1. Every export id equals the one the rule build was applied to. `rule_links` point at functions by row
+       number in one specific export, so another export of the same repository would link the wrong functions.
+    2. No unseen repository is in the pool the rules were mined on.
+    3. Every repository the rules were mined on is a familiar repository of this dataset.
+    """
+    name, rules = dataset.get("name", "?"), manifest.get("id", "?")
+    exports, applied, mined = dataset["exports"], manifest["applied_to"], manifest["mined_on"]
+    for repo, e in exports.items():
+        if applied.get(repo) != e["id"]:
+            raise PipelineError(
+                f"dataset {name}: {repo} uses export {e['id']}, but rule build {rules} was made for "
+                f"{applied.get(repo, 'no export of this repository')}.\nRule links point at functions by row number in "
+                "one export, so they would link the wrong functions. Rebuild the rules for this export: "
+                f"python scripts/build_data.py --rules <pool> --dataset <new name>")
+    unseen = sorted(r for r, e in exports.items() if e["tier"] == "unseen" and r in mined)
+    if unseen:
+        raise PipelineError(f"dataset {name}: unseen repository {', '.join(unseen)} is in the pool that rule build "
+                            f"{rules} was mined on. Unseen repositories must never be mined; use a pool without them.")
+    stray = sorted(r for r in mined if r not in exports or exports[r]["tier"] != "familiar")
+    if stray:
+        raise PipelineError(f"dataset {name}: rule build {rules} was mined on {', '.join(stray)}, which is not a "
+                            "familiar repository of this dataset.")
+    for repo, m in mined.items():
+        if m["export"] != exports[repo]["id"]:
+            raise PipelineError(f"dataset {name}: rules were mined on export {m['export']} of {repo}, "
+                                f"the dataset lists {exports[repo]['id']}.")
+
+
+def dataset_builds(dataset: dict, drive: Path) -> tuple[dict[str, Path], Path | None, dict | None]:
+    """Unpack (once) every export of a dataset and its rule build from Drive. Returns (export folders, rule folder,
+    rule manifest); each zip's sha256 is checked against the dataset file, and each export's fingerprint too."""
+    exports = {}
+    for repo, e in dataset["exports"].items():
+        folder = fetch_build(export_zip(drive, repo, e["id"]), e.get("sha256"))
+        fp = (folder / "fingerprint.txt").read_text().strip()
+        if fp != e["fingerprint"]:
+            raise PipelineError(f"dataset {dataset['name']}: export {e['id']} has fingerprint {fp[:12]}..., "
+                                f"the dataset file says {e['fingerprint'][:12]}...")
+        exports[repo] = folder
+    if not dataset.get("rules"):
+        return exports, None, None
+    rules = fetch_build(rule_zip(drive, dataset["rules"]), dataset.get("rules_sha256"))
+    manifest = json.loads((rules / "manifest.json").read_text())
+    check_dataset(dataset, manifest)
+    return exports, rules, manifest
+
+
+def view_label(view: dict, manifest: dict | None = None) -> str:
+    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`."""
+    if view["tables"] == "plain":
+        return "plain"
+    conf = view.get("rule_min_conf")
+    if conf is None and manifest is not None:
+        conf = manifest["chosen"]["min_std_confidence"]
+    shapes = view.get("rule_shapes")
+    return f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
+
+
+def apply_view(rules, links, view: dict, manifest: dict):
+    """The rule tables as one experiment arm sees them: rules at or above `rule_min_conf` (default: the threshold the
+    rule build chose on validation), optionally only some shapes. Rule ids are renumbered 0..n-1 in the same order;
+    with a threshold alone that changes nothing, because rules are numbered from the highest confidence down."""
+    conf = view.get("rule_min_conf")
+    conf = manifest["chosen"]["min_std_confidence"] if conf is None else conf
+    if conf < manifest.get("min_confidence_written", 0):
+        raise PipelineError(f"rule_min_conf {conf} is below {manifest['min_confidence_written']}, the lowest confidence "
+                            f"rule build {manifest['id']} holds")
+    keep = rules.std_confidence >= conf
+    if view.get("rule_shapes"):
+        unknown = set(view["rule_shapes"]) - set(rules["shape"])
+        if unknown:
+            raise PipelineError(f"rule_shapes {sorted(unknown)}: rule build {manifest['id']} has shapes {sorted(set(rules['shape']))}")
+        keep &= rules["shape"].isin(view["rule_shapes"])
+    rules = rules[keep].reset_index(drop=True)
+    new_id = dict(zip(rules.rule_id, range(len(rules))))
+    links = links[links.rule_id.isin(new_id)].reset_index(drop=True)
+    if list(new_id) != list(new_id.values()):
+        links["rule_id"] = links.rule_id.map(new_id).astype("Int64")
+        rules["rule_id"] = list(new_id.values())
+    return rules, links
+
+
+def _apply_smoke(folder: Path) -> None:
+    """Keep about 20 issues of an assembled export (the last training issues, the first validation and test issues)."""
+    import pandas as pd
+
+    gold = pd.read_parquet(folder / "eval_issue_gold.parquet")
+    issue_time = pd.read_parquet(folder / "db" / "issues.parquet").set_index("issue_id").time
+    gold = gold.assign(time=gold.issue_id.map(issue_time)).sort_values(["time", "issue_id"], kind="stable")
+    keep = set()
+    for split, n in SMOKE["issues"].items():
+        ids = gold.issue_id[gold.split == split]
+        keep |= set(ids.tail(n) if split == "train" else ids.head(n))
+    gold[gold.issue_id.isin(keep)].drop(columns="time").sort_index().to_parquet(folder / "eval_issue_gold.parquet", index=False)
+    issue_of = pd.read_parquet(folder / "db" / "candidates.parquet").set_index("candidate_id").issue_id
+    for split in SPLITS:
+        path = folder / "tasks" / "candidate-changed" / f"{split}.parquet"
+        task = pd.read_parquet(path)
+        task[task.candidate_id.map(issue_of).isin(keep).values].to_parquet(path, index=False)
+        path = folder / "tasks" / "issue-functions" / f"{split}.parquet"
+        task = pd.read_parquet(path)
+        task[task.issue_id.isin(keep)].to_parquet(path, index=False)
+
+
+def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: bool = False) -> dict:
+    """Build the folder one run reads: `<dest>/relbench/grepo-<repo>/`, the layout of the old zips.
+
+    Plain view: each export as notebook 01 wrote it. Rules view: plus `rules` and `rule_links` from the rule build,
+    filtered by the view. The dataset is checked first (`check_dataset`); a mismatch is refused, not repaired.
+    `smoke=True` keeps one repository and about 20 issues. Returns what was assembled, including the line to print.
+    """
+    import pandas as pd
+
+    exports, rule_folder, manifest = dataset_builds(dataset, drive)
+    if view["tables"] == "rules" and rule_folder is None:
+        raise PipelineError(f"dataset {dataset['name']} has no rule build, so it has no rules view")
+    repos = [r for r in exports if not smoke or r in SMOKE["repos"]]
+    if not repos:
+        raise PipelineError(f"smoke runs use {SMOKE['repos']}, which dataset {dataset['name']} does not hold")
+    dest = Path(dest)
+    if dest.exists():
+        shutil.rmtree(dest)
+    counts = {}
+    for repo in repos:
+        out = dest / "relbench" / f"grepo-{repo}"
+        shutil.copytree(exports[repo], out, ignore=shutil.ignore_patterns("results", ".unpacked"))
+        if view["tables"] == "rules":
+            rules, links = apply_view(pd.read_parquet(rule_folder / repo / "rules.parquet"),
+                                      pd.read_parquet(rule_folder / repo / "rule_links.parquet"), view, manifest)
+            rules.to_parquet(out / "db" / "rules.parquet", index=False)
+            links.to_parquet(out / "db" / "rule_links.parquet", index=False)
+            man = yaml.safe_load((out / "manifest.yaml").read_text())
+            man["tables"].update(json.loads(json.dumps(RULE_TABLES)))
+            (out / "manifest.yaml").write_text(yaml.safe_dump(man, sort_keys=False))
+            counts[repo] = {"rules": len(rules), "rule_links": len(links)}
+        if smoke:
+            _apply_smoke(out)
+    label = view_label(view, manifest)
+    rules_part = f" + {dataset['rules']}" if dataset.get("rules") else ""
+    line = (f"dataset {dataset['name']}: {len(dataset['exports'])} exports{rules_part}, sha256 ok; view {label}"
+            + (f"; smoke: {', '.join(repos)} only, about {sum(SMOKE['issues'].values())} issues" if smoke else ""))
+    return {"dir": dest, "repos": repos, "view": label, "counts": counts, "line": line,
+            "tiers": {r: dataset["exports"][r]["tier"] for r in repos}}
+
+
+# =====================================================================================================
+# RUNS: the run folder
+# =====================================================================================================
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def candidate_frame(data_dir: Path, repo: str, tier: str) -> "pd.DataFrame":  # noqa: F821
+    """The candidates a run must score for one repository, with their labels: one row per (issue, function).
+
+    Familiar repositories: validation and test issues. Unseen repositories: every issue, with the repository's own
+    time split in `split`. Columns: candidate_id + PER_CANDIDATE_COLUMNS without `score`. `tiebreak` is the TF-IDF
+    rank, the tie-break notebook 04 has always used; `n_gold` counts all changed functions of the issue, including
+    those the shortlist missed.
+    """
+    import pandas as pd
+
+    d = Path(data_dir) / "relbench" / f"grepo-{repo}"
+    splits = EVAL_SPLITS if tier == "familiar" else SPLITS
+    task = pd.concat([pd.read_parquet(d / "tasks" / "candidate-changed" / f"{s}.parquet").assign(split=s) for s in splits],
+                     ignore_index=True)
+    cands = pd.read_parquet(d / "db" / "candidates.parquet")[["candidate_id", "issue_id", "function_id", "text_rank"]]
+    n_gold = pd.read_parquet(d / "eval_issue_gold.parquet").set_index("issue_id").n_gold
+    df = task.merge(cands, on="candidate_id", how="left", validate="one_to_one")
+    return pd.DataFrame({
+        "candidate_id": df.candidate_id.astype("int64"), "repo": repo, "tier": tier, "split": df.split,
+        "issue_id": df.issue_id.astype("int64"), "function_id": df.function_id.astype("int64"),
+        "label": df.changed.astype(bool), "n_gold": df.issue_id.map(n_gold).astype("int64"),
+        "tiebreak": df.text_rank.astype("int64"),
+    })
+
+
+def stub_scores(seed: int, frame) -> "np.ndarray":  # noqa: F821
+    """The stub model: a candidate's score is a hash of (run seed, repository, issue, function), in [0, 1).
+
+    Deterministic, no GPU, no RT. It exists so the whole path (pick the run, assemble the data, save, evaluate,
+    record) can be tested on a laptop. Its numbers mean nothing and are never recorded.
+    """
+    import numpy as np
+
+    out = np.empty(len(frame))
+    for k, (repo, issue, fn) in enumerate(zip(frame.repo, frame.issue_id, frame.function_id)):
+        digest = hashlib.sha256(f"{seed}|{repo}|{issue}|{fn}".encode()).digest()
+        out[k] = int.from_bytes(digest[:8], "big") / 2**64
+    return out
+
+
+def start_run(drive: Path, exp: dict, run: dict, git: dict, dataset: dict, view: str, gpu: str | None = None) -> dict:
+    """Write `run.json` with status `running` (or take over a run that never finished). Returns the run record.
+
+    No person's name or email goes in: the branch and commit identify the run.
+    """
+    folder = run_dir(drive, run["run_id"])
+    old = read_run_json(folder)
+    if old and old["status"] == "done":
+        raise PipelineError(f"run {run['run_id']} is already done; a done run is never rerun or changed")
+    config = config_of(exp)
+    record = {
+        "run_id": run["run_id"], "experiment": exp["name"], "arm": run["arm"], "seed": run["seed"],
+        "config": config, "config_hash": config_hash(config),
+        "dataset": dataset["name"], "exports": {r: dict(e) for r, e in dataset["exports"].items()},
+        "fingerprint": dataset["fingerprint"], "rule_build": dataset.get("rules"), "view": view,
+        "branch": git["branch"], "commit": git["commit"], "dirty": git["dirty"], "gpu": gpu,
+        "start": old["start"] if old else now(), "end": None, "train_minutes": None, "score_minutes": None,
+        "best_step": None, "status": "running", "smoke": exp["smoke"], "stub": exp["model"]["init"] == "stub",
+        "resumed": (old.get("resumed", 0) + 1) if old else 0,
+    }
+    drive_write(folder / "run.json", json.dumps(record, indent=2) + "\n", replace_in_unfinished_run=True)
+    return record
+
+
+def write_log(drive: Path, run: str, text: str) -> None:
+    """Replace the run's `log.txt` with `text` (allowed only while the run is not done)."""
+    drive_write(run_dir(drive, run) / "log.txt", text, replace_in_unfinished_run=True)
+
+
+def save_run(drive: Path, record: dict, per_candidate, log: str = "", **final) -> dict:
+    """Finish a run: write `per_candidate.parquet`, `log.txt`, and the final `run.json` (status `done`).
+
+    `per_candidate` must hold PER_CANDIDATE_COLUMNS; other columns are dropped. After this the folder is frozen.
+    """
+    import io
+
+    missing = [c for c in PER_CANDIDATE_COLUMNS if c not in per_candidate.columns]
+    if missing:
+        raise PipelineError(f"per_candidate is missing columns {missing}")
+    if per_candidate.score.isna().any():
+        raise PipelineError("per_candidate has candidates without a score")
+    if per_candidate.duplicated(["repo", "issue_id", "function_id"]).any():
+        raise PipelineError("per_candidate has a (repo, issue, function) more than once")
+    folder = run_dir(drive, record["run_id"])
+    buf = io.BytesIO()
+    per_candidate[PER_CANDIDATE_COLUMNS].sort_values(["repo", "issue_id", "function_id"], kind="stable") \
+        .reset_index(drop=True).to_parquet(buf, index=False)
+    drive_write(folder / "per_candidate.parquet", buf.getvalue(), replace_in_unfinished_run=True)
+    write_log(drive, record["run_id"], log)
+    record = {**record, **final, "end": now(), "status": "done"}
+    drive_write(folder / "run.json", json.dumps(record, indent=2) + "\n", replace_in_unfinished_run=True)
+    return record
+
+
+def fail_run(drive: Path, record: dict, error: str, log: str = "") -> None:
+    """Mark a run `failed` (it stays on the to-do list and is picked up again)."""
+    write_log(drive, record["run_id"], log + f"\nFAILED: {error}\n")
+    drive_write(run_dir(drive, record["run_id"]) / "run.json",
+                json.dumps({**record, "end": now(), "status": "failed", "error": error[-2000:]}, indent=2) + "\n",
+                replace_in_unfinished_run=True)
+
+
+def list_runs(drive: Path, experiment: str | None = None) -> list[dict]:
+    """Every run folder on Drive that has a readable `run.json` (optionally of one experiment), oldest first."""
+    out = []
+    for folder in sorted((Path(drive) / "runs").glob("*")):
+        record = read_run_json(folder)
+        if record and (experiment is None or record["experiment"] == experiment):
+            out.append({**record, "folder": folder})
+    return sorted(out, key=lambda r: (r["start"], r["run_id"]))

@@ -52,5 +52,5 @@ def test_generated_cell_recreates_package_and_imports(tmp_path):
     res = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, cwd=tmp_path)
     assert res.returncode == 0, res.stderr
     assert res.stdout.split("\n")[-3:-1] == ["{'R@1': 0.0, 'R@2': 0.5}", "0.287682"]
-    for src in sorted((ROOT / "rule_aware_rt").glob("*.py")):
+    for src in sync.embedded_files():  # pipeline change: the embedded files only (not runs.py, evaluation.py)
         assert (tmp_path / sync.TARGET_DIR / "rule_aware_rt" / src.name).read_text() == src.read_text()

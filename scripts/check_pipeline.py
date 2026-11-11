@@ -1,0 +1,229 @@
+"""Check the experiment pipeline end to end on a laptop: no GPU, a fake Drive folder, a stub model.
+
+    python scripts/check_pipeline.py             # every check; exit code 0 only if all of them PASS
+    python scripts/check_pipeline.py --only A3   # one check (repeatable, or comma-separated)
+
+One line per check: PASS, FAIL or SKIP, with the detail under it. A check that needs local data or the AMIE jar
+says SKIP on a machine without them, and names what is missing.
+
+What the checks read from the environment (none of it is in git):
+    CS224W_DRIVE       the Drive folder to test against. Use a scratch folder, never the team's real one.
+    CS224W_WORK        where builds are made on this machine before they are published
+    GREPO_DATA         raw GREPO downloads (one folder per repository)
+    AMIE_JAR, JAVA     the AMIE 4.0.0 jar and a Java 11+ binary (default: tools/amie/, `java` on the PATH)
+    PIPELINE_REF_ZIP   the four-repository zip of Nov 9 (grepo_relbench_2026-11-09_534b0ca.zip), the reference
+                       the rebuilt tables are compared with
+    PIPELINE_SCRATCH   a folder for throwaway worktrees and clones (default: a temporary folder)
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import traceback
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from rule_aware_rt import runs  # noqa: E402
+
+FOUR = ["twine", "jupyter-ai", "dynaconf", "attrs"]
+SIX = FOUR + ["flask", "poetry"]
+CHECKS: dict[str, tuple[str, callable]] = {}
+
+
+class Skip(Exception):
+    """The check cannot run on this machine; the message says what is missing."""
+
+
+def check(name: str, title: str):
+    def register(fn):
+        CHECKS[name] = (title, fn)
+        return fn
+    return register
+
+
+def need(cond, message: str) -> None:
+    if not cond:
+        raise AssertionError(message)
+
+
+def env_path(name: str, what: str) -> Path:
+    value = os.environ.get(name)
+    if not value or not Path(value).expanduser().exists():
+        raise Skip(f"${name} is not set or does not exist ({what})")
+    return Path(value).expanduser()
+
+
+def sh(*cmd, cwd: Path = ROOT, env: dict | None = None, ok: bool = True) -> subprocess.CompletedProcess:
+    res = subprocess.run([str(c) for c in cmd], cwd=cwd, env={**os.environ, **(env or {})}, capture_output=True, text=True)
+    if ok and res.returncode != 0:
+        raise AssertionError(f"`{' '.join(str(c) for c in cmd)}` failed (exit {res.returncode}):\n"
+                             + "\n".join((res.stdout + res.stderr).strip().splitlines()[-30:]))
+    return res
+
+
+def py(*args, **kw) -> subprocess.CompletedProcess:
+    return sh(sys.executable, *args, **kw)
+
+
+def scratch() -> Path:
+    base = Path(os.environ.get("PIPELINE_SCRATCH") or tempfile.gettempdir()) / "check_pipeline"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def amie() -> tuple[Path, str]:
+    jar = Path(os.environ.get("AMIE_JAR") or ROOT / "tools" / "amie" / "amie4.0.0.jar")
+    java = os.environ.get("JAVA") or shutil.which("java")
+    if not jar.exists():
+        raise Skip(f"AMIE jar not found at {jar.name} (set $AMIE_JAR; see CONTRIBUTING.md)")
+    if not java or subprocess.run([java, "-version"], capture_output=True).returncode != 0:
+        raise Skip("no working Java (set $JAVA; see CONTRIBUTING.md)")
+    return jar, java
+
+
+def reference() -> Path:
+    """The Nov 9 four-repository zip, unpacked once: <folder>/relbench/grepo-<repo>/."""
+    ref_zip = env_path("PIPELINE_REF_ZIP", "the Nov 9 four-repository zip, the reference for rebuilt tables")
+    dest = scratch() / "reference"
+    if not (dest / "relbench").exists():
+        with zipfile.ZipFile(ref_zip) as z:
+            z.extractall(dest)
+    return dest / "relbench"
+
+
+def drive() -> Path:
+    try:
+        return runs.drive_root()
+    except runs.PipelineError as e:
+        raise Skip(str(e).splitlines()[0]) from None
+
+
+def same_table(a: Path, b: Path) -> bool:
+    import pandas as pd
+    return pd.read_parquet(a).equals(pd.read_parquet(b))
+
+
+def built_by_current(notebook: str, commit: str) -> None:
+    """A published build stands for the current code only if the notebook that made it has not changed since."""
+    commit = commit.removesuffix("-dirty")
+    res = sh("git", "diff", "--quiet", commit, "HEAD", "--", notebook, ok=False)
+    need(res.returncode == 0, f"{notebook} changed since commit {commit}, which made the build this check reads. "
+                              "Rebuild and publish with the current code, then update the dataset file.")
+
+
+# =====================================================================================================
+# A0: preflight
+# =====================================================================================================
+
+@check("A0", "preflight: packages, Java and AMIE, local data, the existing tests")
+def a0() -> list[str]:
+    out = []
+    git = runs.git_info(ROOT)
+    out.append(f"branch {git['branch']} @ {runs.commit_tag(git)}")
+    import nbconvert
+    import pandas
+    import pyarrow
+    import pytest
+    import yaml
+    out.append(f"python {sys.version.split()[0]}: yaml {yaml.__version__}, pytest {pytest.__version__}, "
+               f"nbconvert {nbconvert.__version__}, pyarrow {pyarrow.__version__}, pandas {pandas.__version__}")
+    jar, java = amie()
+    usage = subprocess.run([java, "-jar", str(jar)], capture_output=True, text=True)
+    need("AMIE" in usage.stdout + usage.stderr, "the AMIE jar did not print its usage text")
+    version = subprocess.run([java, "-version"], capture_output=True, text=True).stderr.splitlines()[0]
+    out.append(f"Java runs ({version}); the AMIE jar runs")
+    raw = env_path("GREPO_DATA", "raw GREPO downloads")
+    missing = [r for r in FOUR if not (raw / r / "graph" / f"{r}.timed.pt").exists()]
+    need(not missing, f"raw data missing for {missing}")
+    out.append(f"raw GREPO data for {', '.join(FOUR)}")
+    ref = reference()
+    need(sorted(p.name for p in ref.iterdir()) == sorted(f"grepo-{r}" for r in FOUR), "the reference zip does not hold the four repositories")
+    out.append("reference zip of Nov 9 holds the exports of the four repositories")
+    res = py("-m", "pytest", "-q", "-p", "no:cacheprovider", ok=False)
+    need(res.returncode == 0, "pytest failed:\n" + "\n".join(res.stdout.strip().splitlines()[-15:]))
+    out.append("pytest: " + res.stdout.strip().splitlines()[-1])
+    return out
+
+
+# =====================================================================================================
+# A1: notebook 03 from a committed source; pipeline-mode rule tables equal the Nov 9 zip
+# =====================================================================================================
+
+@check("A1", "notebook 03 is generated from scripts/build_03_amie.py; its rule tables equal the Nov 9 zip")
+def a1() -> list[str]:
+    import pandas as pd
+    out = []
+    res = py("scripts/build_03_amie.py", "--check", ok=False)
+    need(res.returncode == 0, res.stdout.strip())
+    out.append("generated notebook 03 equals the committed one")
+    ref = reference()
+    ds = runs.load_dataset("dev4", ROOT)
+    exports, rule_folder, manifest = runs.dataset_builds(ds, drive())
+    built_by_current("notebooks/03_amie_rules.ipynb", manifest["code_commit"])
+    need(manifest["pool"] == "pool-dev4" and list(manifest["mined_on"]) == FOUR, f"unexpected pool: {manifest['pool']}, {list(manifest['mined_on'])}")
+    tau = manifest["chosen"]["min_std_confidence"]
+    tmp = scratch() / "a1_dev4_rules"
+    runs.assemble_dataset(ds, {"tables": "rules"}, tmp, drive())
+    for repo in FOUR:
+        for table in ("rules", "rule_links"):
+            mine, theirs = tmp / "relbench" / f"grepo-{repo}" / "db" / f"{table}.parquet", ref / f"grepo-{repo}" / "db" / f"{table}.parquet"
+            need(same_table(mine, theirs), f"{repo}: {table} differs from the Nov 9 zip")
+        import yaml
+        mine = yaml.safe_load((tmp / "relbench" / f"grepo-{repo}" / "manifest.yaml").read_text())
+        theirs = yaml.safe_load((ref / f"grepo-{repo}" / "manifest.yaml").read_text())
+        need(mine == theirs, f"{repo}: manifest.yaml differs from the Nov 9 zip")
+        n = len(pd.read_parquet(tmp / "relbench" / f"grepo-{repo}" / "db" / "rule_links.parquet"))
+        out.append(f"{repo}: rules and rule_links identical to the Nov 9 zip ({n:,} links at confidence >= {tau}); manifest.yaml too")
+    shutil.rmtree(tmp)
+    out.append(f"rule build {manifest['id']} (pipeline mode, made by commit {manifest['code_commit']})")
+    return out
+
+
+# =====================================================================================================
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="Check the experiment pipeline on a laptop (fake Drive, stub model).")
+    p.add_argument("--only", action="append", default=[], help="run only these checks, e.g. --only A3 (repeatable)")
+    p.add_argument("--list", action="store_true", help="list the checks and exit")
+    args = p.parse_args()
+    if args.list:
+        for name, (title, _) in CHECKS.items():
+            print(f"{name:4s} {title}")
+        return
+    only = [n.strip().upper() for part in args.only for n in part.split(",") if n.strip()]
+    unknown = [n for n in only if n not in CHECKS]
+    if unknown:
+        sys.exit(f"unknown check(s) {unknown}; checks are {', '.join(CHECKS)}")
+    results = {}
+    for name, (title, fn) in CHECKS.items():
+        if only and name not in only:
+            continue
+        try:
+            detail, status = fn() or [], "PASS"
+        except Skip as e:
+            detail, status = [str(e)], "SKIP"
+        except AssertionError as e:
+            detail, status = str(e).splitlines(), "FAIL"
+        except Exception as e:  # noqa: BLE001  a crash in a check is a failed check
+            detail, status = (f"{type(e).__name__}: {e}\n" + traceback.format_exc()).splitlines(), "FAIL"
+        results[name] = status
+        print(f"{name:4s} {status}  {title}", flush=True)
+        for line in detail:
+            print(f"       {line}")
+    passed = sum(s == "PASS" for s in results.values())
+    print(f"\n{passed} of {len(results)} checks PASS" + ("" if passed == len(results) else
+          "; not passed: " + ", ".join(f"{n} ({s})" for n, s in results.items() if s != "PASS")))
+    sys.exit(0 if passed == len(results) else 1)
+
+
+if __name__ == "__main__":
+    main()
