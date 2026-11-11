@@ -1,0 +1,751 @@
+rules from,maxad,template,shape,std_confidence,support,amie_std_confidence,amie_support
+pooled,3,overrides^-1,"(15,)",0.5103926096997691,221,0.510393,221
+pooled,3,overrides,"(15,)",0.5051244509516838,345,0.505124,345
+pooled,3,calls,"(15,)",0.2473771397018222,448,0.247377,448
+pooled,3,calls^-1,"(15,)",0.14137291280148423,381,0.141373,381
+pooled,3,sameClass,"(15,)",0.10282446311858076,2643,0.102824,2643
+pooled,3,sameFile,"(15,)",0.07629539725515824,4086,0.076295,4086
+pooled,3,cochangeOften,"(15,)",0.06807131280388978,294,0.068071,294
+pooled,3,usesClass,"(15,)",0.06751293661060802,1670,0.067513,1670
+pooled,3,usesClass^-1,"(15,)",0.053464519422657446,2304,0.053465,2304
+pooled,3,cochange,"(15,)",0.04167264998994802,1451,0.041673,1451
+attrs,3,calls,"(15,)",0.27798507462686567,149,0.277985,149
+attrs,3,sameClass,"(15,)",0.13344407530454042,241,0.133444,241
+attrs,3,usesClass^-1,"(15,)",0.12905551550108146,179,0.129056,179
+attrs,3,calls^-1,"(15,)",0.12648945921173235,138,0.126489,138
+attrs,3,usesClass,"(15,)",0.12259371833839919,121,0.122594,121
+attrs,3,cochange,"(15,)",0.061758160237388726,333,0.061758,333
+attrs,3,cochangeOften,"(15,)",0.054488842760768035,105,0.054489,105
+attrs,3,sameFile,"(15,)",0.04906315058986815,707,0.049063,707
+dynaconf,3,overrides,"(15,)",0.74,37,0.74,37
+dynaconf,3,overrides^-1,"(15,)",0.4,26,0.4,26
+dynaconf,3,calls,"(15,)",0.21733505821474774,168,0.217335,168
+dynaconf,3,calls^-1,"(15,)",0.18345864661654135,122,0.183459,122
+dynaconf,3,cochangeOften,"(15,)",0.12569060773480664,91,0.125691,91
+dynaconf,3,sameFile,"(15,)",0.08757062146892655,713,0.087571,713
+dynaconf,3,sameClass,"(15,)",0.07534383097468607,378,0.075344,378
+dynaconf,3,cochange,"(15,)",0.06816306321175111,413,0.068163,413
+dynaconf,3,usesClass,"(15,)",0.06615323854660347,335,0.066153,335
+dynaconf,3,usesClass^-1,"(15,)",0.05364165486864873,341,0.053642,341
+flask,3,calls,"(15,)",0.2289156626506024,19,0.228916,19
+flask,3,cochangeOften,"(15,)",0.14615384615384616,19,0.146154,19
+flask,3,calls^-1,"(15,)",0.1282051282051282,20,0.128205,20
+flask,3,sameClass,"(15,)",0.04952076677316294,186,0.049521,186
+flask,3,sameFile,"(15,)",0.04208319896807482,261,0.042083,261
+flask,3,cochange,"(15,)",0.03818615751789976,96,0.038186,96
+flask,3,usesClass^-1,"(15,)",0.03727565577542568,162,0.037276,162
+flask,3,usesClass,"(15,)",0.010845706907682376,84,0.010846,84
+jupyter-ai,3,overrides^-1,"(15,)",0.46153846153846156,42,0.461538,42
+jupyter-ai,3,calls,"(15,)",0.3620689655172414,21,0.362069,21
+jupyter-ai,3,overrides,"(15,)",0.3387096774193548,105,0.33871,105
+jupyter-ai,3,calls^-1,"(15,)",0.14634146341463414,18,0.146341,18
+jupyter-ai,3,sameClass,"(15,)",0.13256704980842912,519,0.132567,519
+jupyter-ai,3,usesClass,"(15,)",0.11568872243029546,278,0.115689,278
+jupyter-ai,3,sameFile,"(15,)",0.10297138162399014,752,0.102971,752
+jupyter-ai,3,usesClass^-1,"(15,)",0.06065149243560038,445,0.060651,445
+jupyter-ai,3,cochangeOften,"(15,)",0.034782608695652174,12,0.034783,12
+jupyter-ai,3,cochange,"(15,)",0.034381551362683435,82,0.034382,82
+poetry,3,overrides,"(15,)",0.6325878594249201,198,0.632588,198
+poetry,3,overrides^-1,"(15,)",0.5758754863813229,148,0.575875,148
+poetry,3,calls,"(15,)",0.18867924528301888,50,0.188679,50
+poetry,3,sameClass,"(15,)",0.11265633750233339,1207,0.112656,1207
+poetry,3,usesClass,"(15,)",0.09740102016031091,802,0.097401,802
+poetry,3,sameFile,"(15,)",0.09032542330207087,1435,0.090325,1435
+poetry,3,calls^-1,"(15,)",0.07346938775510205,36,0.073469,36
+poetry,3,cochangeOften,"(15,)",0.056133056133056136,54,0.056133,54
+poetry,3,usesClass^-1,"(15,)",0.048159766712322714,1090,0.04816,1090
+poetry,3,cochange,"(15,)",0.026439806597711,432,0.02644,432
+twine,3,calls,"(15,)",0.4270833333333333,41,0.427083,41
+twine,3,calls^-1,"(15,)",0.27647058823529413,47,0.276471,47
+twine,3,sameClass,"(15,)",0.22580645161290322,112,0.225806,112
+twine,3,usesClass,"(15,)",0.16501650165016502,50,0.165017,50
+twine,3,sameFile,"(15,)",0.13531967721911856,218,0.13532,218
+twine,3,usesClass^-1,"(15,)",0.08413926499032882,87,0.084139,87
+twine,3,cochangeOften,"(15,)",0.05627705627705628,13,0.056277,13
+twine,3,cochange,"(15,)",0.04460093896713615,95,0.044601,95
+pooled,4,overrides^-1 & sameFile,"(15,)",0.9261083743842364,188,0.926108,188
+pooled,4,overrides & sameFile,"(15,)",0.7905027932960894,283,0.790503,283
+pooled,4,overrides . overrides,"(15,)",0.6097560975609756,50,0.609756,50
+pooled,4,overrides^-1,"(15,)",0.5103926096997691,221,0.510393,221
+pooled,4,overrides,"(15,)",0.5051244509516838,345,0.505124,345
+pooled,4,calls & sameFile,"(15,)",0.37232845894263217,331,0.372328,331
+pooled,4,overrides . overrides^-1,"(15,)",0.3178191489361702,239,0.520561,557
+pooled,4,calls & cochange,"(15,)",0.29497907949790797,141,0.294979,141
+pooled,4,calls,"(15,)",0.2473771397018222,448,0.247377,448
+pooled,4,calls^-1 & sameFile,"(15,)",0.20857325655790146,326,0.208573,326
+pooled,4,calls . calls,"(15,)",0.18901960784313726,241,0.204003,265
+pooled,4,calls^-1 & cochange,"(15,)",0.1725,138,0.1725,138
+pooled,4,calls^-1,"(15,)",0.14137291280148423,381,0.141373,381
+pooled,4,cochange & sameClass,"(15,)",0.1363110391113168,589,0.136311,589
+pooled,4,sameClass . overrides,"(15,)",0.13288590604026845,297,0.132886,297
+pooled,4,cochange & sameFile,"(15,)",0.12508236327696023,1139,0.125082,1139
+pooled,4,overrides . sameClass,"(15,)",0.12251655629139073,296,0.122517,296
+pooled,4,sameFile . overrides,"(15,)",0.12149400986610288,862,0.128374,918
+pooled,4,cochange & usesClass,"(15,)",0.1176754280202556,488,0.117675,488
+pooled,4,cochangeOften & usesClass,"(15,)",0.1124031007751938,58,0.112403,58
+pooled,4,calls^-1 . calls,"(15,)",0.10881078478574868,226,0.288897,752
+pooled,4,overrides^-1 . sameClass,"(15,)",0.10704960835509138,164,0.10705,164
+pooled,4,cochangeOften & sameClass,"(15,)",0.10491803278688525,64,0.104918,64
+pooled,4,calls . calls^-1,"(15,)",0.10361203050798676,720,0.192716,1487
+pooled,4,sameClass,"(15,)",0.10282446311858076,2643,0.102824,2643
+pooled,4,sameFile & usesClass,"(15,)",0.10199632077400014,1497,0.101996,1497
+pooled,4,overrides . sameFile,"(15,)",0.1019003029468466,370,0.104367,380
+pooled,4,sameClass & usesClass,"(15,)",0.09926787252368648,1383,0.099268,1383
+pooled,4,usesClass . overrides,"(15,)",0.09924005364327224,222,0.09924,222
+pooled,4,sameClass . calls^-1,"(15,)",0.09877433309300648,137,0.116608,165
+pooled,4,overrides^-1 . sameFile,"(15,)",0.09872734284612418,256,0.101845,265
+pooled,4,sameClass . sameClass,"(15,)",0.09817181049734618,2497,0.132352,3499
+pooled,4,sameFile . overrides^-1,"(15,)",0.09660955158585491,795,0.100653,832
+pooled,4,usesClass & usesClass^-1,"(15,)",0.09575560499743282,1119,0.095756,1119
+pooled,4,sameClass & usesClass^-1,"(15,)",0.09555815312682642,1962,0.095558,1962
+pooled,4,sameFile & usesClass^-1,"(15,)",0.0948048523206751,2157,0.094805,2157
+pooled,4,cochange & usesClass^-1,"(15,)",0.09376636982713463,537,0.093766,537
+pooled,4,cochangeOften & sameFile,"(15,)",0.09298780487804878,183,0.092988,183
+pooled,4,calls . cochangeOften,"(15,)",0.09090909090909091,218,0.107655,263
+pooled,4,overrides^-1 . usesClass,"(15,)",0.08686131386861314,119,0.088857,122
+pooled,4,calls . usesClass,"(15,)",0.08624708624708624,185,0.089642,193
+pooled,4,cochangeOften . calls^-1,"(15,)",0.08519003931847968,325,0.096557,373
+pooled,4,overrides . usesClass,"(15,)",0.08484848484848485,84,0.084848,84
+pooled,4,calls^-1 . calls^-1,"(15,)",0.08425720620842572,190,0.095092,217
+pooled,4,sameFile . sameClass,"(15,)",0.08117094494047619,3491,0.091104,3961
+pooled,4,sameClass . sameFile,"(15,)",0.07887323943661972,3052,0.089392,3499
+pooled,4,sameClass . overrides^-1,"(15,)",0.0764533463605276,313,0.076453,313
+pooled,4,sameFile,"(15,)",0.07629539725515824,4086,0.076295,4086
+pooled,4,usesClass . calls^-1,"(15,)",0.07628294036061026,110,0.092643,136
+pooled,4,sameFile . sameFile,"(15,)",0.07565666392277183,4044,0.087993,4767
+pooled,4,calls . sameFile,"(15,)",0.07280130293159609,894,0.083327,1035
+pooled,4,usesClass . overrides^-1,"(15,)",0.07083906464924347,206,0.073388,214
+pooled,4,usesClass . sameClass,"(15,)",0.06941431670281996,1728,0.085324,2161
+pooled,4,cochangeOften & usesClass^-1,"(15,)",0.06882022471910113,49,0.06882,49
+pooled,4,cochangeOften,"(15,)",0.06807131280388978,294,0.068071,294
+pooled,4,cochangeOften . calls,"(15,)",0.06793703396851698,164,0.083503,205
+pooled,4,usesClass,"(15,)",0.06751293661060802,1670,0.067513,1670
+pooled,4,cochange . overrides,"(15,)",0.06497622820919176,205,0.07291,232
+pooled,4,cochangeOften . sameClass,"(15,)",0.0642319873317498,649,0.074491,761
+pooled,4,usesClass^-1 . overrides,"(15,)",0.06346815834767643,295,0.064273,299
+pooled,4,usesClass . sameFile,"(15,)",0.06041076913810757,2006,0.069323,2324
+pooled,4,cochangeOften . sameFile,"(15,)",0.05914361269324654,1163,0.065889,1305
+pooled,4,cochange . calls,"(15,)",0.056592082616179,822,0.063491,929
+pooled,4,sameFile . calls,"(15,)",0.05483207676490747,1440,0.062826,1664
+pooled,4,cochange . calls^-1,"(15,)",0.05465999629423754,885,0.063395,1036
+pooled,4,overrides . usesClass^-1,"(15,)",0.05419620397896181,237,0.055492,243
+pooled,4,sameClass . usesClass^-1,"(15,)",0.053651990838211136,2319,0.06582,2882
+pooled,4,usesClass^-1,"(15,)",0.053464519422657446,2304,0.053465,2304
+pooled,4,cochangeOften . usesClass^-1,"(15,)",0.05274294670846395,673,0.062878,811
+pooled,4,calls . cochange,"(15,)",0.0523589416640102,657,0.061928,785
+pooled,4,cochangeOften . usesClass,"(15,)",0.05012588693064775,438,0.058209,513
+pooled,4,sameFile . calls^-1,"(15,)",0.048843700159489634,1470,0.0564,1711
+pooled,4,usesClass^-1 . overrides^-1,"(15,)",0.048674588665447896,213,0.048892,214
+pooled,4,cochange . overrides^-1,"(15,)",0.04686318972033258,186,0.052592,210
+pooled,4,calls^-1 . cochangeOften,"(15,)",0.04674857656577765,156,0.060266,204
+pooled,4,cochangeOften . cochangeOften,"(15,)",0.04656024325351577,1225,0.060909,1627
+pooled,4,calls^-1 . sameFile,"(15,)",0.046130320278650924,543,0.056708,675
+pooled,4,sameFile . usesClass^-1,"(15,)",0.04534560180721232,3292,0.051551,3767
+pooled,4,sameClass . calls,"(15,)",0.04424874972820178,407,0.046736,431
+pooled,4,usesClass . usesClass^-1,"(15,)",0.044073598630723146,1751,0.062179,2518
+pooled,4,usesClass . usesClass,"(15,)",0.042006663125875136,1740,0.049396,2062
+pooled,4,cochange,"(15,)",0.04167264998994802,1451,0.041673,1451
+pooled,4,sameClass . usesClass,"(15,)",0.04096989966555184,2450,0.050607,3057
+pooled,4,sameFile . usesClass,"(15,)",0.03943949820087184,3628,0.043298,3999
+pooled,4,usesClass^-1 . sameClass,"(15,)",0.039065015661134045,2669,0.047638,3284
+pooled,4,usesClass . calls,"(15,)",0.038348082595870206,351,0.039712,364
+pooled,4,usesClass^-1 . calls,"(15,)",0.038191681735985535,528,0.039581,548
+pooled,4,cochangeOften . cochange,"(15,)",0.03783184044597191,1398,0.043758,1627
+pooled,4,calls^-1 . usesClass,"(15,)",0.036691342130672676,228,0.037775,235
+pooled,4,overrides^-1 . usesClass^-1,"(15,)",0.03642016433488785,164,0.03642,164
+pooled,4,usesClass^-1 . sameFile,"(15,)",0.03632855105294068,3031,0.040412,3386
+pooled,4,cochange . sameClass,"(15,)",0.03555431131019037,2032,0.039152,2246
+pooled,4,calls^-1 . sameClass,"(15,)",0.034541062801932365,143,0.036635,152
+pooled,4,usesClass^-1 . calls^-1,"(15,)",0.03356267830172848,400,0.034616,413
+pooled,4,cochange . cochangeOften,"(15,)",0.03246382650149394,1934,0.037746,2261
+pooled,4,cochange . sameFile,"(15,)",0.03145748887175789,2530,0.034363,2772
+pooled,4,overrides . cochange,"(15,)",0.030852417302798984,97,0.034537,109
+pooled,4,calls^-1 . cochange,"(15,)",0.029452460960664163,447,0.034035,519
+pooled,4,sameFile . cochangeOften,"(15,)",0.02900261793542426,1695,0.033567,1971
+pooled,4,sameClass . cochangeOften,"(15,)",0.028928436198409693,764,0.036878,982
+pooled,4,usesClass . cochangeOften,"(15,)",0.027972585272553394,702,0.035505,898
+pooled,4,overrides^-1 . cochange,"(15,)",0.027455121436114043,78,0.029505,84
+pooled,4,cochange . usesClass^-1,"(15,)",0.026872576365739167,1975,0.030697,2265
+pooled,4,calls^-1 . usesClass^-1,"(15,)",0.02578639356254572,141,0.027387,150
+pooled,4,usesClass^-1 . usesClass^-1,"(15,)",0.025530189021591796,2392,0.030178,2841
+pooled,4,cochange . usesClass,"(15,)",0.025511499213078135,2010,0.027794,2195
+pooled,4,usesClass^-1 . usesClass,"(15,)",0.02168643767036917,2872,0.026077,3469
+pooled,4,usesClass^-1 . cochangeOften,"(15,)",0.019655920893962536,978,0.022994,1148
+pooled,4,cochange . cochange,"(15,)",0.018900710735090944,2654,0.021945,3091
+pooled,4,usesClass . cochange,"(15,)",0.016262651197235252,1647,0.018811,1910
+pooled,4,sameFile . cochange,"(15,)",0.016245899364933026,3630,0.017741,3970
+pooled,4,sameClass . cochange,"(15,)",0.015795333129104805,2114,0.017638,2365
+pooled,4,usesClass^-1 . cochange,"(15,)",0.010993795081892088,2399,0.012103,2644
+attrs,4,calls & cochangeOften,"(15,)",0.40540540540540543,15,0.405405,15
+attrs,4,calls & sameFile,"(15,)",0.3333333333333333,140,0.333333,140
+attrs,4,calls & cochange,"(15,)",0.32727272727272727,72,0.327273,72
+attrs,4,calls . usesClass,"(15,)",0.31746031746031744,80,0.31746,80
+attrs,4,calls,"(15,)",0.27798507462686567,149,0.277985,149
+attrs,4,cochange & usesClass^-1,"(15,)",0.2175732217573222,52,0.217573,52
+attrs,4,cochange & sameClass,"(15,)",0.2085889570552147,68,0.208589,68
+attrs,4,calls . calls^-1,"(15,)",0.19597989949748743,234,0.300801,413
+attrs,4,cochange & usesClass,"(15,)",0.19313304721030042,45,0.193133,45
+attrs,4,calls . calls,"(15,)",0.1702970297029703,86,0.180039,92
+attrs,4,calls^-1 & cochange,"(15,)",0.14792899408284024,75,0.147929,75
+attrs,4,calls^-1 & sameFile,"(15,)",0.1465798045602606,135,0.14658,135
+attrs,4,usesClass . usesClass^-1,"(15,)",0.13703284258210646,121,0.238,238
+attrs,4,sameClass,"(15,)",0.13344407530454042,241,0.133444,241
+attrs,4,sameClass & usesClass^-1,"(15,)",0.1329268292682927,109,0.132927,109
+attrs,4,usesClass^-1,"(15,)",0.12905551550108146,179,0.129056,179
+attrs,4,calls^-1,"(15,)",0.12648945921173235,138,0.126489,138
+attrs,4,usesClass . usesClass,"(15,)",0.1260593220338983,119,0.138831,133
+attrs,4,usesClass . sameClass,"(15,)",0.12301957129543337,132,0.151488,168
+attrs,4,usesClass,"(15,)",0.12259371833839919,121,0.122594,121
+attrs,4,sameClass . usesClass^-1,"(15,)",0.12140992167101827,186,0.142129,223
+attrs,4,usesClass^-1 . usesClass,"(15,)",0.11891385767790262,254,0.162811,366
+attrs,4,sameClass . usesClass,"(15,)",0.1174934725848564,180,0.156055,250
+attrs,4,calls^-1 & cochangeOften,"(15,)",0.11538461538461539,15,0.115385,15
+attrs,4,usesClass^-1 . usesClass^-1,"(15,)",0.11497515968772179,162,0.125526,179
+attrs,4,usesClass^-1 . sameClass,"(15,)",0.10874848116646416,179,0.158348,276
+attrs,4,sameClass & usesClass,"(15,)",0.1037037037037037,70,0.103704,70
+attrs,4,sameClass . sameClass,"(15,)",0.09988317757009346,171,0.191924,366
+attrs,4,usesClass . cochangeOften,"(15,)",0.09803921568627451,50,0.099804,51
+attrs,4,calls . cochangeOften,"(15,)",0.09207161125319693,180,0.105793,210
+attrs,4,cochange & sameFile,"(15,)",0.0919931856899489,324,0.091993,324
+attrs,4,usesClass^-1 . calls^-1,"(15,)",0.09090909090909091,137,0.090909,137
+attrs,4,cochangeOften . calls^-1,"(15,)",0.08486646884272997,286,0.093474,318
+attrs,4,calls^-1 . calls,"(15,)",0.08246445497630332,87,0.208504,255
+attrs,4,cochange . sameClass,"(15,)",0.08221430528912031,300,0.08647,317
+attrs,4,usesClass . sameFile,"(15,)",0.07941176470588235,216,0.084795,232
+attrs,4,cochange . usesClass^-1,"(15,)",0.07692307692307693,262,0.087373,301
+attrs,4,cochangeOften & sameFile,"(15,)",0.07539682539682539,95,0.075397,95
+attrs,4,usesClass^-1 . sameFile,"(15,)",0.07459052678176184,337,0.076226,345
+attrs,4,calls^-1 . calls^-1,"(15,)",0.0728,91,0.078696,99
+attrs,4,cochange . usesClass,"(15,)",0.0726461038961039,358,0.074149,366
+attrs,4,sameClass . sameFile,"(15,)",0.07164298579147488,358,0.073127,366
+attrs,4,cochange . calls,"(15,)",0.0705521472392638,299,0.076653,327
+attrs,4,sameClass . cochangeOften,"(15,)",0.06878306878306878,65,0.07075,67
+attrs,4,calls . cochange,"(15,)",0.06874251497005988,287,0.076704,323
+attrs,4,usesClass . cochange,"(15,)",0.06437768240343347,120,0.073818,139
+attrs,4,sameFile . usesClass,"(15,)",0.06418127023105258,575,0.065641,589
+attrs,4,sameFile . sameClass,"(15,)",0.06373769072611189,589,0.064851,600
+attrs,4,cochangeOften . calls,"(15,)",0.0637037037037037,86,0.075347,103
+attrs,4,cochange,"(15,)",0.061758160237388726,333,0.061758,333
+attrs,4,usesClass^-1 . calls,"(15,)",0.06129247168554297,92,0.061292,92
+attrs,4,cochange . calls^-1,"(15,)",0.05961653684841222,398,0.064521,433
+attrs,4,usesClass . calls,"(15,)",0.05909797822706065,38,0.059098,38
+attrs,4,usesClass & usesClass^-1,"(15,)",0.05698005698005698,20,0.05698,20
+attrs,4,sameFile . usesClass^-1,"(15,)",0.05594143044865778,596,0.058768,628
+attrs,4,cochangeOften,"(15,)",0.054488842760768035,105,0.054489,105
+attrs,4,sameClass . cochange,"(15,)",0.054474708171206226,182,0.056733,190
+attrs,4,usesClass^-1 . cochangeOften,"(15,)",0.05363175675675676,127,0.054031,128
+attrs,4,usesClass^-1 . cochange,"(15,)",0.05332849628151642,294,0.0547,302
+attrs,4,calls^-1 . usesClass,"(15,)",0.0522508038585209,65,0.052251,65
+attrs,4,cochangeOften . sameFile,"(15,)",0.051959787642607023,460,0.05431,482
+attrs,4,cochangeOften . cochangeOften,"(15,)",0.050706920378441586,477,0.054626,516
+attrs,4,cochangeOften . usesClass,"(15,)",0.05011520737327189,87,0.050115,87
+attrs,4,calls . sameFile,"(15,)",0.04979886253294493,359,0.052297,378
+attrs,4,sameFile . sameFile,"(15,)",0.049066555624956626,707,0.052093,753
+attrs,4,sameFile,"(15,)",0.04906315058986815,707,0.049063,707
+attrs,4,calls^-1 . usesClass^-1,"(15,)",0.048214285714285716,27,0.048214,27
+attrs,4,calls^-1 . cochangeOften,"(15,)",0.047470331043098064,76,0.058061,94
+attrs,4,cochangeOften . cochange,"(15,)",0.04703476482617587,483,0.050087,516
+attrs,4,sameClass . calls,"(15,)",0.04422032583397983,57,0.04422,57
+attrs,4,calls^-1 . sameClass,"(15,)",0.04415954415954416,31,0.04416,31
+attrs,4,sameFile . calls,"(15,)",0.04333160352880124,501,0.046137,535
+attrs,4,cochangeOften . usesClass^-1,"(15,)",0.04302670623145401,29,0.043027,29
+attrs,4,cochangeOften . sameClass,"(15,)",0.041968162083936326,29,0.041968,29
+attrs,4,cochange . sameFile,"(15,)",0.04184100418410042,540,0.043693,565
+attrs,4,cochange . cochangeOften,"(15,)",0.04137069705721645,530,0.044206,568
+attrs,4,calls^-1 . cochange,"(15,)",0.03944315545243619,187,0.04388,209
+attrs,4,sameFile . calls^-1,"(15,)",0.03893630528320519,552,0.041236,586
+attrs,4,cochange . cochange,"(15,)",0.03885147110953563,548,0.041163,582
+attrs,4,calls^-1 . sameFile,"(15,)",0.036134988857051895,227,0.038736,244
+attrs,4,sameFile . cochangeOften,"(15,)",0.029552053090004148,570,0.031059,600
+attrs,4,sameFile . cochange,"(15,)",0.029097239492663518,702,0.030624,740
+dynaconf,4,overrides . overrides,"(15,)",0.8,16,0.8,16
+dynaconf,4,overrides,"(15,)",0.74,37,0.74,37
+dynaconf,4,overrides & sameFile,"(15,)",0.7346938775510204,36,0.734694,36
+dynaconf,4,sameClass . overrides,"(15,)",0.53125,17,0.53125,17
+dynaconf,4,calls & calls^-1,"(15,)",0.4444444444444444,12,0.444444,12
+dynaconf,4,calls & sameFile,"(15,)",0.4017094017094017,94,0.401709,94
+dynaconf,4,overrides^-1,"(15,)",0.4,26,0.4,26
+dynaconf,4,calls^-1 & cochangeOften,"(15,)",0.3333333333333333,12,0.333333,12
+dynaconf,4,overrides . sameClass,"(15,)",0.32978723404255317,31,0.329787,31
+dynaconf,4,usesClass . overrides,"(15,)",0.3157894736842105,18,0.315789,18
+dynaconf,4,usesClass^-1 . overrides,"(15,)",0.3103448275862069,27,0.310345,27
+dynaconf,4,sameFile . overrides,"(15,)",0.3006134969325153,147,0.316,158
+dynaconf,4,calls^-1 & sameFile,"(15,)",0.2909698996655518,87,0.29097,87
+dynaconf,4,overrides . overrides^-1,"(15,)",0.28205128205128205,22,0.575758,76
+dynaconf,4,calls & cochange,"(15,)",0.2694610778443114,45,0.269461,45
+dynaconf,4,overrides . usesClass,"(15,)",0.2549019607843137,13,0.254902,13
+dynaconf,4,calls & cochangeOften,"(15,)",0.25,9,0.25,9
+dynaconf,4,overrides . sameFile,"(15,)",0.2469879518072289,41,0.246988,41
+dynaconf,4,calls & usesClass^-1,"(15,)",0.23809523809523808,10,0.238095,10
+dynaconf,4,calls^-1 & cochange,"(15,)",0.2275449101796407,38,0.227545,38
+dynaconf,4,calls,"(15,)",0.21733505821474774,168,0.217335,168
+dynaconf,4,calls . calls,"(15,)",0.21223021582733814,118,0.236934,136
+dynaconf,4,overrides . usesClass^-1,"(15,)",0.20833333333333334,15,0.208333,15
+dynaconf,4,calls^-1 & usesClass,"(15,)",0.2,13,0.2,13
+dynaconf,4,cochange . overrides^-1,"(15,)",0.1963470319634703,43,0.196347,43
+dynaconf,4,cochange . overrides,"(15,)",0.1875,15,0.1875,15
+dynaconf,4,calls^-1,"(15,)",0.18345864661654135,122,0.183459,122
+dynaconf,4,overrides . cochange,"(15,)",0.17647058823529413,18,0.176471,18
+dynaconf,4,cochange & sameFile,"(15,)",0.16541353383458646,286,0.165414,286
+dynaconf,4,overrides^-1 . sameClass,"(15,)",0.1511627906976744,13,0.151163,13
+dynaconf,4,cochangeOften & usesClass,"(15,)",0.13861386138613863,14,0.138614,14
+dynaconf,4,overrides^-1 . sameFile,"(15,)",0.136,34,0.139442,35
+dynaconf,4,calls^-1 . calls,"(15,)",0.12995245641838352,82,0.301527,237
+dynaconf,4,cochange & sameClass,"(15,)",0.12698412698412698,144,0.126984,144
+dynaconf,4,cochangeOften,"(15,)",0.12569060773480664,91,0.125691,91
+dynaconf,4,calls . sameFile,"(15,)",0.12008281573498965,290,0.1428,354
+dynaconf,4,usesClass . calls^-1,"(15,)",0.11868131868131868,54,0.118681,54
+dynaconf,4,cochange & usesClass,"(15,)",0.11442385173247381,142,0.114424,142
+dynaconf,4,calls . calls^-1,"(15,)",0.1141348497156783,281,0.173237,457
+dynaconf,4,cochange & usesClass^-1,"(15,)",0.10878010878010878,140,0.10878,140
+dynaconf,4,cochangeOften . calls^-1,"(15,)",0.10740740740740741,29,0.14539,41
+dynaconf,4,calls^-1 . calls^-1,"(15,)",0.10683012259194395,61,0.135593,80
+dynaconf,4,sameClass . calls^-1,"(15,)",0.10559006211180125,51,0.118367,58
+dynaconf,4,cochangeOften & sameFile,"(15,)",0.10344827586206896,24,0.103448,24
+dynaconf,4,sameFile,"(15,)",0.08757062146892655,713,0.087571,713
+dynaconf,4,sameFile . sameFile,"(15,)",0.08725079990155057,709,0.10466,867
+dynaconf,4,sameFile . overrides^-1,"(15,)",0.08629032258064516,107,0.088496,110
+dynaconf,4,cochangeOften . calls,"(15,)",0.08557844690966719,54,0.109568,71
+dynaconf,4,calls^-1 . cochangeOften,"(15,)",0.08452535760728218,65,0.111111,88
+dynaconf,4,calls . cochangeOften,"(15,)",0.08403361344537816,30,0.108992,40
+dynaconf,4,sameClass . overrides^-1,"(15,)",0.080338266384778,38,0.080338,38
+dynaconf,4,sameFile . sameClass,"(15,)",0.07860048820179007,483,0.084707,524
+dynaconf,4,sameClass,"(15,)",0.07534383097468607,378,0.075344,378
+dynaconf,4,calls^-1 . sameFile,"(15,)",0.07331511839708561,161,0.094348,212
+dynaconf,4,sameClass . sameClass,"(15,)",0.07290206288804325,364,0.090212,459
+dynaconf,4,cochangeOften . usesClass,"(15,)",0.07142857142857142,99,0.073434,102
+dynaconf,4,sameClass & usesClass,"(15,)",0.07057798431600348,243,0.070578,243
+dynaconf,4,sameFile & usesClass,"(15,)",0.07045391255917571,253,0.070454,253
+dynaconf,4,cochangeOften & sameClass,"(15,)",0.07027027027027027,13,0.07027,13
+dynaconf,4,sameFile & usesClass^-1,"(15,)",0.06986421375383267,319,0.069864,319
+dynaconf,4,sameClass & usesClass^-1,"(15,)",0.0691418408181414,311,0.069142,311
+dynaconf,4,usesClass . sameClass,"(15,)",0.06883142134940697,354,0.078507,408
+dynaconf,4,sameClass . sameFile,"(15,)",0.06820771609962559,419,0.074236,459
+dynaconf,4,cochange,"(15,)",0.06816306321175111,413,0.068163,413
+dynaconf,4,calls . usesClass,"(15,)",0.06765676567656766,82,0.07377,90
+dynaconf,4,usesClass & usesClass^-1,"(15,)",0.0675416133162612,211,0.067542,211
+dynaconf,4,usesClass,"(15,)",0.06615323854660347,335,0.066153,335
+dynaconf,4,cochange . calls,"(15,)",0.0637434023548518,314,0.070349,349
+dynaconf,4,sameFile . calls^-1,"(15,)",0.06363770904247447,430,0.075811,519
+dynaconf,4,usesClass^-1 . overrides^-1,"(15,)",0.06358381502890173,22,0.063584,22
+dynaconf,4,cochange . calls^-1,"(15,)",0.06252791424743188,280,0.071033,321
+dynaconf,4,cochangeOften . sameClass,"(15,)",0.0624263839811543,371,0.065571,391
+dynaconf,4,sameFile . calls,"(15,)",0.06201322556943424,422,0.072508,499
+dynaconf,4,cochangeOften . sameFile,"(15,)",0.06083346638990899,381,0.064716,407
+dynaconf,4,usesClass . sameFile,"(15,)",0.05977870383675816,416,0.064082,448
+dynaconf,4,sameClass . usesClass,"(15,)",0.05935399245777996,362,0.067003,412
+dynaconf,4,cochangeOften . usesClass^-1,"(15,)",0.059256936823953596,378,0.062344,399
+dynaconf,4,calls . cochange,"(15,)",0.05859872611464968,230,0.068331,271
+dynaconf,4,usesClass . usesClass^-1,"(15,)",0.05542296473084063,418,0.066684,509
+dynaconf,4,sameClass . usesClass^-1,"(15,)",0.05509855657302499,355,0.062664,407
+dynaconf,4,usesClass^-1,"(15,)",0.05364165486864873,341,0.053642,341
+dynaconf,4,sameFile . usesClass,"(15,)",0.05342594974701998,623,0.05642,660
+dynaconf,4,calls^-1 . usesClass,"(15,)",0.052782558806655194,92,0.052783,92
+dynaconf,4,usesClass . usesClass,"(15,)",0.052518603319977104,367,0.058313,410
+dynaconf,4,cochange . sameClass,"(15,)",0.0515391557204452,514,0.054005,540
+dynaconf,4,usesClass^-1 . sameClass,"(15,)",0.0491495747873937,393,0.055058,443
+dynaconf,4,usesClass . calls,"(15,)",0.04847605224963716,167,0.050406,174
+dynaconf,4,cochange . usesClass,"(15,)",0.046403472509301366,449,0.04837,469
+dynaconf,4,usesClass^-1 . calls^-1,"(15,)",0.04621380846325167,166,0.049126,177
+dynaconf,4,cochangeOften . cochangeOften,"(15,)",0.045440926795166287,455,0.049712,500
+dynaconf,4,sameFile . usesClass^-1,"(15,)",0.044647861012516346,478,0.048115,517
+dynaconf,4,cochange . usesClass^-1,"(15,)",0.04438466711499664,528,0.046789,558
+dynaconf,4,cochange . sameFile,"(15,)",0.04390426327599103,587,0.046401,622
+dynaconf,4,usesClass^-1 . calls,"(15,)",0.04362961243908099,188,0.04363,188
+dynaconf,4,usesClass . overrides^-1,"(15,)",0.04292929292929293,17,0.042929,17
+dynaconf,4,cochangeOften . cochange,"(15,)",0.042028078333184296,470,0.044591,500
+dynaconf,4,sameClass . calls,"(15,)",0.041501976284584984,147,0.041502,147
+dynaconf,4,calls^-1 . cochange,"(15,)",0.04132879937222077,158,0.046318,178
+dynaconf,4,usesClass^-1 . sameFile,"(15,)",0.03867352562924858,421,0.041228,450
+dynaconf,4,usesClass^-1 . cochangeOften,"(15,)",0.03796220213640099,231,0.040328,246
+dynaconf,4,calls^-1 . sameClass,"(15,)",0.03789004457652303,51,0.03789,51
+dynaconf,4,usesClass^-1 . usesClass,"(15,)",0.0378114313629702,387,0.043883,452
+dynaconf,4,cochange . cochangeOften,"(15,)",0.03711532483680448,597,0.039683,640
+dynaconf,4,usesClass^-1 . usesClass^-1,"(15,)",0.03571767835090719,376,0.040004,423
+dynaconf,4,usesClass . cochangeOften,"(15,)",0.03369751217585889,256,0.036235,276
+dynaconf,4,calls^-1 . usesClass^-1,"(15,)",0.033273915626856804,56,0.036137,61
+dynaconf,4,sameFile . cochangeOften,"(15,)",0.03264458911218039,346,0.0361,384
+dynaconf,4,cochange . cochange,"(15,)",0.03211590091687351,634,0.034171,676
+dynaconf,4,sameClass . cochangeOften,"(15,)",0.028085544962638494,218,0.032696,255
+dynaconf,4,usesClass . cochange,"(15,)",0.02775297107920588,404,0.029686,433
+dynaconf,4,sameClass . cochange,"(15,)",0.026300661109514227,366,0.027768,387
+dynaconf,4,sameFile . cochange,"(15,)",0.024839129130130363,745,0.026397,793
+dynaconf,4,usesClass^-1 . cochange,"(15,)",0.01982911494438175,369,0.021144,394
+flask,4,calls & sameFile,"(15,)",0.27450980392156865,14,0.27451,14
+flask,4,calls,"(15,)",0.2289156626506024,19,0.228916,19
+flask,4,calls^-1 & sameFile,"(15,)",0.20987654320987653,17,0.209877,17
+flask,4,cochangeOften & sameFile,"(15,)",0.16666666666666666,17,0.166667,17
+flask,4,cochangeOften,"(15,)",0.14615384615384616,19,0.146154,19
+flask,4,calls . calls^-1,"(15,)",0.14423076923076922,30,0.330827,88
+flask,4,cochangeOften . calls,"(15,)",0.14,7,0.14,7
+flask,4,cochangeOften & sameClass,"(15,)",0.1388888888888889,10,0.138889,10
+flask,4,cochangeOften & usesClass,"(15,)",0.13559322033898305,8,0.135593,8
+flask,4,calls^-1,"(15,)",0.1282051282051282,20,0.128205,20
+flask,4,calls^-1 . calls^-1,"(15,)",0.12244897959183673,6,0.122449,6
+flask,4,cochangeOften & usesClass^-1,"(15,)",0.11594202898550725,8,0.115942,8
+flask,4,calls^-1 . calls,"(15,)",0.1125,9,0.366071,41
+flask,4,cochange & sameFile,"(15,)",0.11005917159763313,93,0.110059,93
+flask,4,cochange & sameClass,"(15,)",0.09833024118738404,53,0.09833,53
+flask,4,cochange & usesClass,"(15,)",0.09133489461358314,39,0.091335,39
+flask,4,cochange . calls^-1,"(15,)",0.08395061728395062,34,0.131148,56
+flask,4,cochange & usesClass^-1,"(15,)",0.08159722222222222,47,0.081597,47
+flask,4,sameFile . overrides^-1,"(15,)",0.06973058637083994,44,0.081377,52
+flask,4,cochangeOften . cochangeOften,"(15,)",0.06934306569343066,19,0.180064,56
+flask,4,sameClass . overrides^-1,"(15,)",0.06666666666666667,7,0.066667,7
+flask,4,calls . sameFile,"(15,)",0.06050228310502283,53,0.072153,64
+flask,4,overrides . sameFile,"(15,)",0.059113300492610835,12,0.072816,15
+flask,4,cochange . calls,"(15,)",0.05405405405405406,30,0.065836,37
+flask,4,sameClass,"(15,)",0.04952076677316294,186,0.049521,186
+flask,4,sameClass . sameClass,"(15,)",0.04906666666666667,184,0.060343,229
+flask,4,sameFile . overrides,"(15,)",0.048507462686567165,13,0.055556,15
+flask,4,sameFile & usesClass^-1,"(15,)",0.04800724637681159,159,0.048007,159
+flask,4,sameClass & usesClass^-1,"(15,)",0.04651898734177215,147,0.046519,147
+flask,4,cochangeOften . sameClass,"(15,)",0.04582210242587601,34,0.059761,45
+flask,4,sameFile . sameClass,"(15,)",0.04482964734010759,225,0.04881,246
+flask,4,sameFile & usesClass,"(15,)",0.04480874316939891,82,0.044809,82
+flask,4,cochangeOften . sameFile,"(15,)",0.04252998909487459,39,0.05794,54
+flask,4,sameFile,"(15,)",0.04208319896807482,261,0.042083,261
+flask,4,sameFile . sameFile,"(15,)",0.04208319896807482,261,0.048069,300
+flask,4,sameClass & usesClass,"(15,)",0.0416435313714603,75,0.041644,75
+flask,4,sameClass . sameFile,"(15,)",0.0407725321888412,209,0.044501,229
+flask,4,cochange,"(15,)",0.03818615751789976,96,0.038186,96
+flask,4,usesClass^-1,"(15,)",0.03727565577542568,162,0.037276,162
+flask,4,sameFile . calls,"(15,)",0.03707270101107366,77,0.042146,88
+flask,4,sameClass . usesClass^-1,"(15,)",0.03701149425287356,161,0.046655,205
+flask,4,cochangeOften . usesClass,"(15,)",0.03556485355648536,34,0.043568,42
+flask,4,sameFile . calls^-1,"(15,)",0.034834623504574246,99,0.040574,116
+flask,4,usesClass & usesClass^-1,"(15,)",0.03373015873015873,51,0.03373,51
+flask,4,sameFile . usesClass^-1,"(15,)",0.033099450884685785,217,0.038526,254
+flask,4,cochange . overrides^-1,"(15,)",0.03286384976525822,7,0.050691,11
+flask,4,cochangeOften . usesClass^-1,"(15,)",0.03154205607476635,27,0.052571,46
+flask,4,usesClass^-1 . calls^-1,"(15,)",0.029748283752860413,13,0.029748,13
+flask,4,calls^-1 . sameFile,"(15,)",0.029495718363463368,31,0.035005,37
+flask,4,overrides . cochange,"(15,)",0.02857142857142857,6,0.037736,8
+flask,4,cochangeOften . cochange,"(15,)",0.027309236947791166,34,0.044199,56
+flask,4,cochange . cochangeOften,"(15,)",0.0249396621078037,62,0.038477,97
+flask,4,calls . cochange,"(15,)",0.02491506228765572,22,0.044395,40
+flask,4,usesClass^-1 . sameClass,"(15,)",0.024377920929645067,193,0.028305,225
+flask,4,usesClass^-1 . sameFile,"(15,)",0.021274419556101053,208,0.023173,227
+flask,4,usesClass^-1 . usesClass^-1,"(15,)",0.020413212915996536,165,0.025117,204
+flask,4,calls^-1 . cochange,"(15,)",0.018886679920477135,19,0.023739,24
+flask,4,sameClass . calls,"(15,)",0.017777777777777778,20,0.01865,21
+flask,4,sameFile . cochangeOften,"(15,)",0.017616191904047975,94,0.02329,125
+flask,4,cochange . sameClass,"(15,)",0.016571583808747622,122,0.018438,136
+flask,4,cochange . sameFile,"(15,)",0.015835076187630713,159,0.017987,181
+flask,4,sameClass . cochangeOften,"(15,)",0.015662975965433434,58,0.022002,82
+flask,4,usesClass^-1 . calls,"(15,)",0.014820592823712949,19,0.015588,20
+flask,4,usesClass^-1 . cochangeOften,"(15,)",0.01425531914893617,67,0.019263,91
+flask,4,cochange . usesClass^-1,"(15,)",0.013926883859736384,112,0.017835,144
+flask,4,usesClass . sameFile,"(15,)",0.012603062426383982,107,0.014924,127
+flask,4,cochange . cochange,"(15,)",0.011869436201780416,144,0.015521,189
+flask,4,usesClass . sameClass,"(15,)",0.010956432070121164,85,0.01464,114
+flask,4,calls^-1 . sameClass,"(15,)",0.01088646967340591,7,0.010886,7
+flask,4,usesClass,"(15,)",0.010845706907682376,84,0.010846,84
+flask,4,cochange . usesClass,"(15,)",0.010698047606311848,120,0.012107,136
+flask,4,sameClass . cochange,"(15,)",0.010315252665739454,178,0.011518,199
+flask,4,usesClass . usesClass^-1,"(15,)",0.009150764423613436,82,0.014977,135
+flask,4,sameClass . usesClass,"(15,)",0.009014248328002326,186,0.010788,223
+flask,4,usesClass^-1 . cochange,"(15,)",0.00897333065971526,179,0.010065,201
+flask,4,sameFile . cochange,"(15,)",0.00878801508493928,254,0.009782,283
+flask,4,sameFile . usesClass,"(15,)",0.008093461890351187,230,0.008826,251
+flask,4,calls^-1 . usesClass^-1,"(15,)",0.008086253369272238,6,0.008086,6
+flask,4,usesClass^-1 . usesClass,"(15,)",0.007730873741819434,202,0.008717,228
+flask,4,usesClass . usesClass,"(15,)",0.007215126886714215,87,0.009433,114
+flask,4,calls^-1 . usesClass,"(15,)",0.006776379477250726,7,0.006776,7
+flask,4,usesClass . calls,"(15,)",0.006412674462466994,17,0.006413,17
+flask,4,usesClass . cochangeOften,"(15,)",0.005407775504238527,37,0.00874,60
+flask,4,usesClass . cochange,"(15,)",0.004969212487847035,92,0.006311,117
+jupyter-ai,4,usesClass^-1 . calls^-1,"(15,)",1.0,10,1.0,10
+jupyter-ai,4,overrides^-1 & sameFile,"(15,)",0.8787878787878788,29,0.878788,29
+jupyter-ai,4,overrides & sameFile,"(15,)",0.6055045871559633,66,0.605505,66
+jupyter-ai,4,overrides^-1,"(15,)",0.46153846153846156,42,0.461538,42
+jupyter-ai,4,calls & sameFile,"(15,)",0.46153846153846156,12,0.461538,12
+jupyter-ai,4,calls,"(15,)",0.3620689655172414,21,0.362069,21
+jupyter-ai,4,overrides,"(15,)",0.3387096774193548,105,0.33871,105
+jupyter-ai,4,calls^-1 & sameFile,"(15,)",0.3111111111111111,14,0.311111,14
+jupyter-ai,4,calls . sameClass,"(15,)",0.3103448275862069,9,0.310345,9
+jupyter-ai,4,calls^-1 . calls,"(15,)",0.2857142857142857,6,0.680851,32
+jupyter-ai,4,overrides . overrides^-1,"(15,)",0.2505399568034557,116,0.330116,171
+jupyter-ai,4,calls . sameFile,"(15,)",0.2047244094488189,52,0.226054,59
+jupyter-ai,4,calls . calls^-1,"(15,)",0.16666666666666666,21,0.524887,116
+jupyter-ai,4,usesClass . calls,"(15,)",0.15611814345991562,37,0.156118,37
+jupyter-ai,4,calls^-1,"(15,)",0.14634146341463414,18,0.146341,18
+jupyter-ai,4,sameFile . calls,"(15,)",0.13829787234042554,130,0.153605,147
+jupyter-ai,4,sameClass,"(15,)",0.13256704980842912,519,0.132567,519
+jupyter-ai,4,usesClass . calls^-1,"(15,)",0.1320754716981132,7,0.233333,14
+jupyter-ai,4,sameFile & usesClass^-1,"(15,)",0.13165829145728644,393,0.131658,393
+jupyter-ai,4,sameClass . calls,"(15,)",0.1308411214953271,56,0.136891,59
+jupyter-ai,4,sameClass . calls^-1,"(15,)",0.12857142857142856,9,0.128571,9
+jupyter-ai,4,overrides^-1 . sameClass,"(15,)",0.12757201646090535,31,0.127572,31
+jupyter-ai,4,sameClass . sameClass,"(15,)",0.12708768267223383,487,0.182751,748
+jupyter-ai,4,sameFile & usesClass,"(15,)",0.12440419447092468,261,0.124404,261
+jupyter-ai,4,usesClass & usesClass^-1,"(15,)",0.12256442489000628,195,0.122564,195
+jupyter-ai,4,sameClass & usesClass^-1,"(15,)",0.12210144927536232,337,0.122101,337
+jupyter-ai,4,usesClass . sameClass,"(15,)",0.12051709758131776,289,0.150282,373
+jupyter-ai,4,sameClass & usesClass,"(15,)",0.1198044009779951,245,0.119804,245
+jupyter-ai,4,usesClass,"(15,)",0.11568872243029546,278,0.115689,278
+jupyter-ai,4,calls . usesClass^-1,"(15,)",0.11428571428571428,8,0.205128,16
+jupyter-ai,4,overrides^-1 . sameFile,"(15,)",0.10940919037199125,50,0.119048,55
+jupyter-ai,4,sameFile,"(15,)",0.10297138162399014,752,0.102971,752
+jupyter-ai,4,sameFile . sameFile,"(15,)",0.1018111964873765,742,0.115405,854
+jupyter-ai,4,usesClass^-1 . overrides,"(15,)",0.10101010101010101,50,0.10101,50
+jupyter-ai,4,sameFile . sameClass,"(15,)",0.09890578371465113,696,0.110659,789
+jupyter-ai,4,sameClass . sameFile,"(15,)",0.09849050963981468,659,0.110324,748
+jupyter-ai,4,cochangeOften . sameClass,"(15,)",0.09545454545454546,63,0.119469,81
+jupyter-ai,4,usesClass . overrides,"(15,)",0.0933852140077821,48,0.093385,48
+jupyter-ai,4,usesClass . sameFile,"(15,)",0.09180597423951768,335,0.10287,380
+jupyter-ai,4,sameFile . calls^-1,"(15,)",0.08974358974358974,84,0.109718,105
+jupyter-ai,4,usesClass . usesClass,"(15,)",0.08909952606635071,282,0.106877,345
+jupyter-ai,4,cochange & sameFile,"(15,)",0.08888888888888889,40,0.088889,40
+jupyter-ai,4,cochangeOften . sameFile,"(15,)",0.08780903665814152,103,0.099327,118
+jupyter-ai,4,sameClass . usesClass,"(15,)",0.08534287867370008,453,0.11308,619
+jupyter-ai,4,overrides^-1 . usesClass,"(15,)",0.08438818565400844,20,0.084388,20
+jupyter-ai,4,overrides . sameFile,"(15,)",0.08402725208175625,111,0.087481,116
+jupyter-ai,4,sameFile . overrides,"(15,)",0.08290816326530612,195,0.093317,222
+jupyter-ai,4,sameClass . overrides,"(15,)",0.08267716535433071,63,0.082677,63
+jupyter-ai,4,overrides . sameClass,"(15,)",0.08130939809926083,77,0.081309,77
+jupyter-ai,4,usesClass^-1 . calls,"(15,)",0.07848837209302326,54,0.082489,57
+jupyter-ai,4,sameFile . usesClass,"(15,)",0.07369323050556983,688,0.081368,766
+jupyter-ai,4,usesClass^-1 . sameClass,"(15,)",0.0729559748427673,522,0.093976,688
+jupyter-ai,4,cochangeOften . usesClass^-1,"(15,)",0.07134767836919592,63,0.09989,91
+jupyter-ai,4,cochangeOften . usesClass,"(15,)",0.0706605222734255,46,0.086103,57
+jupyter-ai,4,cochange & usesClass,"(15,)",0.06896551724137931,16,0.068966,16
+jupyter-ai,4,sameFile . overrides^-1,"(15,)",0.06799809795530196,143,0.073286,155
+jupyter-ai,4,calls^-1 . sameClass,"(15,)",0.06462585034013606,19,0.064626,19
+jupyter-ai,4,calls^-1 . usesClass,"(15,)",0.06289308176100629,20,0.062893,20
+jupyter-ai,4,usesClass^-1 . sameFile,"(15,)",0.06251878569281635,624,0.069881,703
+jupyter-ai,4,sameClass . usesClass^-1,"(15,)",0.06079978237214363,447,0.076872,575
+jupyter-ai,4,usesClass^-1,"(15,)",0.06065149243560038,445,0.060651,445
+jupyter-ai,4,cochangeOften . cochangeOften,"(15,)",0.0594925634295713,136,0.085106,200
+jupyter-ai,4,overrides^-1 . usesClass^-1,"(15,)",0.0576036866359447,25,0.057604,25
+jupyter-ai,4,usesClass . usesClass^-1,"(15,)",0.05715581764572465,252,0.084966,386
+jupyter-ai,4,cochangeOften . cochange,"(15,)",0.05702722590139809,155,0.072385,200
+jupyter-ai,4,cochange & sameClass,"(15,)",0.05533596837944664,14,0.055336,14
+jupyter-ai,4,calls^-1 . sameFile,"(15,)",0.05486284289276808,22,0.061881,25
+jupyter-ai,4,overrides . usesClass^-1,"(15,)",0.05413105413105413,57,0.054131,57
+jupyter-ai,4,cochange . sameClass,"(15,)",0.051911876424411245,205,0.05906,235
+jupyter-ai,4,cochange . overrides,"(15,)",0.05069124423963134,22,0.057208,25
+jupyter-ai,4,usesClass . overrides^-1,"(15,)",0.04978038067349927,34,0.04978,34
+jupyter-ai,4,sameFile . usesClass^-1,"(15,)",0.049741709715047495,597,0.056424,682
+jupyter-ai,4,calls . cochange,"(15,)",0.04891304347826087,18,0.048913,18
+jupyter-ai,4,usesClass^-1 . cochangeOften,"(15,)",0.04830677290836653,97,0.058621,119
+jupyter-ai,4,sameClass . overrides^-1,"(15,)",0.04799301919720768,55,0.047993,55
+jupyter-ai,4,sameClass . cochangeOften,"(15,)",0.04730031236055333,106,0.060713,138
+jupyter-ai,4,usesClass . cochangeOften,"(15,)",0.04694570135746606,83,0.066482,120
+jupyter-ai,4,usesClass^-1 . usesClass^-1,"(15,)",0.04682062638405568,444,0.056767,544
+jupyter-ai,4,cochange . sameFile,"(15,)",0.04391424619640387,254,0.04852,282
+jupyter-ai,4,cochange . cochangeOften,"(15,)",0.04319833852544133,208,0.054198,264
+jupyter-ai,4,cochange . calls^-1,"(15,)",0.04275534441805225,18,0.042755,18
+jupyter-ai,4,cochange . cochange,"(15,)",0.03794728129377308,298,0.044518,352
+jupyter-ai,4,cochange . usesClass^-1,"(15,)",0.037337662337662336,184,0.044319,220
+jupyter-ai,4,usesClass^-1 . usesClass,"(15,)",0.036342915031024436,574,0.04469,712
+jupyter-ai,4,cochangeOften,"(15,)",0.034782608695652174,12,0.034783,12
+jupyter-ai,4,overrides^-1 . cochange,"(15,)",0.03474903474903475,9,0.034749,9
+jupyter-ai,4,cochange,"(15,)",0.034381551362683435,82,0.034382,82
+jupyter-ai,4,usesClass . cochange,"(15,)",0.033861782361089734,220,0.039039,255
+jupyter-ai,4,cochange . usesClass,"(15,)",0.03384002895403547,187,0.038538,214
+jupyter-ai,4,sameClass . cochange,"(15,)",0.03215177234148777,322,0.036385,366
+jupyter-ai,4,calls^-1 . usesClass^-1,"(15,)",0.032015065913371,17,0.032015,17
+jupyter-ai,4,usesClass^-1 . cochange,"(15,)",0.03112771255780861,350,0.034477,389
+jupyter-ai,4,overrides . cochange,"(15,)",0.03,12,0.03,12
+jupyter-ai,4,sameFile . cochangeOften,"(15,)",0.027985074626865673,210,0.032241,243
+jupyter-ai,4,sameFile . cochange,"(15,)",0.02585214187010594,449,0.028091,489
+jupyter-ai,4,cochange . calls,"(15,)",0.025362318840579712,7,0.032374,9
+jupyter-ai,4,usesClass^-1 . overrides^-1,"(15,)",0.021153846153846155,11,0.021154,11
+jupyter-ai,4,cochange & usesClass^-1,"(15,)",0.02027027027027027,15,0.02027,15
+jupyter-ai,4,cochange . overrides^-1,"(15,)",0.01705237515225335,14,0.018248,15
+poetry,4,overrides^-1 & sameFile,"(15,)",1.0,128,1.0,128
+poetry,4,overrides & sameFile,"(15,)",0.9025641025641026,176,0.902564,176
+poetry,4,overrides,"(15,)",0.6325878594249201,198,0.632588,198
+poetry,4,overrides^-1,"(15,)",0.5758754863813229,148,0.575875,148
+poetry,4,overrides . overrides,"(15,)",0.5483870967741935,34,0.548387,34
+poetry,4,overrides . overrides^-1,"(15,)",0.4975369458128079,101,0.739796,290
+poetry,4,overrides^-1 . overrides^-1,"(15,)",0.47435897435897434,37,0.474359,37
+poetry,4,calls & sameFile,"(15,)",0.42105263157894735,32,0.421053,32
+poetry,4,cochange & overrides,"(15,)",0.38181818181818183,21,0.381818,21
+poetry,4,cochange & overrides^-1,"(15,)",0.37037037037037035,20,0.37037,20
+poetry,4,calls^-1 & sameFile,"(15,)",0.31868131868131866,29,0.318681,29
+poetry,4,calls,"(15,)",0.18867924528301888,50,0.188679,50
+poetry,4,sameClass . overrides,"(15,)",0.16614906832298137,214,0.166149,214
+poetry,4,cochangeOften & sameClass,"(15,)",0.16017316017316016,37,0.160173,37
+poetry,4,cochangeOften & sameFile,"(15,)",0.15289256198347106,37,0.152893,37
+poetry,4,calls^-1 . calls,"(15,)",0.1527777777777778,22,0.442922,97
+poetry,4,cochange & sameClass,"(15,)",0.15149892933618844,283,0.151499,283
+poetry,4,cochange & sameFile,"(15,)",0.1514052583862194,334,0.151405,334
+poetry,4,overrides . sameClass,"(15,)",0.14142194744976816,183,0.141422,183
+poetry,4,sameFile . overrides,"(15,)",0.12632108706592854,502,0.129606,517
+poetry,4,calls . calls,"(15,)",0.12578616352201258,20,0.125786,20
+poetry,4,cochange & usesClass,"(15,)",0.12453032742887815,232,0.12453,232
+poetry,4,usesClass & usesClass^-1,"(15,)",0.12325209748302038,617,0.123252,617
+poetry,4,sameClass & usesClass,"(15,)",0.1225828729281768,710,0.122583,710
+poetry,4,cochangeOften & usesClass,"(15,)",0.12167300380228137,32,0.121673,32
+poetry,4,sameFile & usesClass,"(15,)",0.12145214521452145,736,0.121452,736
+poetry,4,sameFile . overrides^-1,"(15,)",0.11689842092858826,496,0.119596,509
+poetry,4,usesClass . overrides,"(15,)",0.1165783497350492,154,0.116578,154
+poetry,4,sameClass,"(15,)",0.11265633750233339,1207,0.112656,1207
+poetry,4,sameClass . sameClass,"(15,)",0.11115279992496013,1185,0.141589,1563
+poetry,4,sameClass & usesClass^-1,"(15,)",0.10929326655537006,982,0.109293,982
+poetry,4,overrides^-1 . sameClass,"(15,)",0.10724106324472961,117,0.107241,117
+poetry,4,overrides . sameFile,"(15,)",0.10583376355188436,205,0.106756,207
+poetry,4,cochange & usesClass^-1,"(15,)",0.10401246591351772,267,0.104012,267
+poetry,4,cochangeOften & usesClass^-1,"(15,)",0.10191082802547771,32,0.101911,32
+poetry,4,sameFile & usesClass^-1,"(15,)",0.10176552271374727,1026,0.101766,1026
+poetry,4,usesClass . sameClass,"(15,)",0.09951338199513382,818,0.123505,1043
+poetry,4,overrides^-1 . usesClass,"(15,)",0.09822361546499478,94,0.100104,96
+poetry,4,usesClass,"(15,)",0.09740102016031091,802,0.097401,802
+poetry,4,overrides^-1 . sameFile,"(15,)",0.09703660662405578,167,0.098085,169
+poetry,4,overrides . usesClass,"(15,)",0.09658246656760773,65,0.096582,65
+poetry,4,sameFile . sameClass,"(15,)",0.09148477499326327,1358,0.108423,1640
+poetry,4,sameFile,"(15,)",0.09032542330207087,1435,0.090325,1435
+poetry,4,sameFile . sameFile,"(15,)",0.08963992419456727,1419,0.107291,1732
+poetry,4,sameClass . overrides^-1,"(15,)",0.08855932203389831,209,0.088559,209
+poetry,4,sameClass . calls^-1,"(15,)",0.08798882681564246,63,0.106703,78
+poetry,4,sameClass . sameFile,"(15,)",0.08696826468602296,1288,0.103613,1563
+poetry,4,usesClass . overrides^-1,"(15,)",0.08384572386808273,150,0.083846,150
+poetry,4,usesClass . sameFile,"(15,)",0.08024634617152311,873,0.096524,1069
+poetry,4,calls . sameFile,"(15,)",0.07642799678197908,95,0.093923,119
+poetry,4,calls^-1,"(15,)",0.07346938775510205,36,0.073469,36
+poetry,4,calls . usesClass^-1,"(15,)",0.07262569832402235,13,0.097826,18
+poetry,4,cochangeOften . overrides,"(15,)",0.07246376811594203,15,0.102804,22
+poetry,4,cochangeOften . sameFile,"(15,)",0.07083536883243771,145,0.095578,201
+poetry,4,cochangeOften . sameClass,"(15,)",0.07034120734908136,134,0.098269,193
+poetry,4,usesClass . calls^-1,"(15,)",0.06933744221879815,45,0.090361,60
+poetry,4,cochange . overrides,"(15,)",0.06414797323888233,163,0.071819,184
+poetry,4,sameFile . calls,"(15,)",0.05858987090367428,236,0.067847,276
+poetry,4,overrides^-1 . cochangeOften,"(15,)",0.057777777777777775,13,0.078261,18
+poetry,4,usesClass^-1 . overrides,"(15,)",0.05702917771883289,215,0.057529,217
+poetry,4,cochangeOften,"(15,)",0.056133056133056136,54,0.056133,54
+poetry,4,cochangeOften . overrides^-1,"(15,)",0.05472636815920398,11,0.090909,19
+poetry,4,usesClass^-1 . overrides^-1,"(15,)",0.05163511187607573,180,0.051907,181
+poetry,4,calls . calls^-1,"(15,)",0.05089408528198074,148,0.11254,350
+poetry,4,overrides . usesClass^-1,"(15,)",0.050804670242978855,161,0.050805,161
+poetry,4,sameFile . calls^-1,"(15,)",0.05016722408026756,225,0.05981,271
+poetry,4,sameClass . usesClass^-1,"(15,)",0.04817511766272978,1085,0.06011,1371
+poetry,4,usesClass^-1,"(15,)",0.048159766712322714,1090,0.04816,1090
+poetry,4,usesClass . usesClass^-1,"(15,)",0.047687446136167766,830,0.065565,1163
+poetry,4,usesClass . usesClass,"(15,)",0.04664283320299408,835,0.055663,1006
+poetry,4,sameClass . usesClass,"(15,)",0.04550982776884146,1160,0.055441,1428
+poetry,4,cochange . overrides^-1,"(15,)",0.04425436965414652,119,0.05061,137
+poetry,4,sameFile . usesClass,"(15,)",0.04284827800186162,1381,0.049074,1592
+poetry,4,sameClass . calls,"(15,)",0.04223335719398712,118,0.046669,131
+poetry,4,usesClass . calls,"(15,)",0.041474654377880185,90,0.044118,96
+poetry,4,sameFile . usesClass^-1,"(15,)",0.041362763915547024,1293,0.048938,1542
+poetry,4,cochangeOften . usesClass,"(15,)",0.04130669546436285,153,0.054579,205
+poetry,4,cochangeOften . usesClass^-1,"(15,)",0.0404703308722997,148,0.055705,207
+poetry,4,overrides^-1 . usesClass^-1,"(15,)",0.038319613965370425,135,0.03832,135
+poetry,4,cochange . calls^-1,"(15,)",0.03609541745134966,115,0.0436,140
+poetry,4,calls^-1 . sameFile,"(15,)",0.035404141616566465,53,0.048748,74
+poetry,4,overrides . cochangeOften,"(15,)",0.03375527426160337,8,0.076613,19
+poetry,4,usesClass . cochangeOften,"(15,)",0.030753844230528817,246,0.043076,349
+poetry,4,usesClass^-1 . sameClass,"(15,)",0.029744909899368125,1271,0.035433,1523
+poetry,4,cochange . calls,"(15,)",0.029501809073197886,106,0.032732,118
+poetry,4,overrides^-1 . cochange,"(15,)",0.029439696106362774,62,0.03128,66
+poetry,4,sameFile . cochangeOften,"(15,)",0.029029310466015323,413,0.037218,534
+poetry,4,usesClass^-1 . sameFile,"(15,)",0.02833540213157557,1324,0.032642,1532
+poetry,4,calls . cochange,"(15,)",0.02763819095477387,77,0.032154,90
+poetry,4,calls^-1 . sameClass,"(15,)",0.026956521739130435,31,0.032007,37
+poetry,4,usesClass^-1 . calls,"(15,)",0.026855650876538604,144,0.029209,157
+poetry,4,cochangeOften . cochangeOften,"(15,)",0.026639859261120884,106,0.069438,289
+poetry,4,cochange,"(15,)",0.026439806597711,432,0.02644,432
+poetry,4,sameClass . cochangeOften,"(15,)",0.025520602569782898,288,0.035097,400
+poetry,4,cochange . sameClass,"(15,)",0.02533839011312365,775,0.029147,895
+poetry,4,overrides . cochange,"(15,)",0.024927295388450354,60,0.028962,70
+poetry,4,cochange . sameFile,"(15,)",0.023543495610534718,826,0.026512,933
+poetry,4,calls^-1 . usesClass,"(15,)",0.020731707317073172,34,0.024301,40
+poetry,4,cochange . cochangeOften,"(15,)",0.020679055470169065,444,0.026573,574
+poetry,4,cochangeOften . cochange,"(15,)",0.019327731092436976,207,0.026779,289
+poetry,4,usesClass^-1 . usesClass^-1,"(15,)",0.018607395124129025,1167,0.022085,1390
+poetry,4,cochange . usesClass^-1,"(15,)",0.018082255621577538,776,0.02107,907
+poetry,4,usesClass^-1 . usesClass,"(15,)",0.01746952610651196,1340,0.020547,1581
+poetry,4,cochange . usesClass,"(15,)",0.01714898177920686,784,0.019444,891
+poetry,4,calls^-1 . usesClass^-1,"(15,)",0.01701908200103146,33,0.019043,37
+poetry,4,usesClass . cochange,"(15,)",0.012893589259348281,751,0.015261,891
+poetry,4,usesClass^-1 . cochangeOften,"(15,)",0.01241129487217554,418,0.015335,518
+poetry,4,sameClass . cochange,"(15,)",0.01123504688005173,973,0.012899,1119
+poetry,4,sameFile . cochange,"(15,)",0.010985065440214744,1285,0.012252,1435
+poetry,4,usesClass^-1 . calls^-1,"(15,)",0.01090909090909091,66,0.011236,68
+poetry,4,cochange . cochange,"(15,)",0.01035807966815104,849,0.013091,1076
+poetry,4,calls^-1 . cochange,"(15,)",0.009371428571428572,41,0.011631,51
+poetry,4,usesClass^-1 . cochange,"(15,)",0.0069515334080675365,1110,0.007821,1250
+twine,4,calls . sameClass,"(15,)",1.0,5,1.0,5
+twine,4,sameClass . calls^-1,"(15,)",0.6875,11,0.761905,16
+twine,4,calls & sameFile,"(15,)",0.47560975609756095,39,0.47561,39
+twine,4,sameClass . calls,"(15,)",0.45,9,0.592593,16
+twine,4,calls & cochange,"(15,)",0.4358974358974359,17,0.435897,17
+twine,4,calls,"(15,)",0.4270833333333333,41,0.427083,41
+twine,4,sameFile . overrides,"(15,)",0.4166666666666667,5,0.461538,6
+twine,4,sameFile . overrides^-1,"(15,)",0.4166666666666667,5,0.461538,6
+twine,4,calls . calls,"(15,)",0.38235294117647056,13,0.382353,13
+twine,4,calls^-1 & cochange,"(15,)",0.37254901960784315,19,0.372549,19
+twine,4,calls^-1 & sameFile,"(15,)",0.3492063492063492,44,0.349206,44
+twine,4,calls^-1,"(15,)",0.27647058823529413,47,0.276471,47
+twine,4,sameClass & usesClass^-1,"(15,)",0.2459546925566343,76,0.245955,76
+twine,4,usesClass & usesClass^-1,"(15,)",0.24509803921568626,25,0.245098,25
+twine,4,sameFile & usesClass,"(15,)",0.24444444444444444,44,0.244444,44
+twine,4,sameClass & usesClass,"(15,)",0.22727272727272727,40,0.227273,40
+twine,4,sameClass,"(15,)",0.22580645161290322,112,0.225806,112
+twine,4,sameClass . sameClass,"(15,)",0.21765913757700206,106,0.260194,134
+twine,4,sameFile . sameClass,"(15,)",0.19390581717451524,140,0.217742,162
+twine,4,sameFile & usesClass^-1,"(15,)",0.18202247191011237,81,0.182022,81
+twine,4,cochange & sameFile,"(15,)",0.1751412429378531,62,0.175141,62
+twine,4,usesClass . sameClass,"(15,)",0.16556291390728478,50,0.179153,55
+twine,4,usesClass,"(15,)",0.16501650165016502,50,0.165017,50
+twine,4,calls . sameFile,"(15,)",0.15901060070671377,45,0.204013,61
+twine,4,calls^-1 . calls^-1,"(15,)",0.14814814814814814,16,0.148148,16
+twine,4,sameClass . usesClass,"(15,)",0.14769647696476965,109,0.165782,125
+twine,4,calls^-1 . sameFile,"(15,)",0.14244186046511628,49,0.219577,83
+twine,4,calls . cochangeOften,"(15,)",0.13953488372093023,6,0.229167,11
+twine,4,usesClass . usesClass,"(15,)",0.136986301369863,50,0.146341,54
+twine,4,calls^-1 . calls,"(15,)",0.136986301369863,20,0.416667,90
+twine,4,sameFile,"(15,)",0.13531967721911856,218,0.13532,218
+twine,4,cochange & sameClass,"(15,)",0.13432835820895522,27,0.134328,27
+twine,4,sameFile . sameFile,"(15,)",0.1289918597370069,206,0.15799,261
+twine,4,sameClass . sameFile,"(15,)",0.12823275862068967,119,0.1421,134
+twine,4,usesClass^-1 . sameClass,"(15,)",0.1264236902050114,111,0.143973,129
+twine,4,calls . calls^-1,"(15,)",0.11764705882352941,6,0.583333,63
+twine,4,usesClass . sameFile,"(15,)",0.11591355599214145,59,0.131274,68
+twine,4,cochangeOften . sameClass,"(15,)",0.11042944785276074,18,0.131737,22
+twine,4,cochangeOften & sameFile,"(15,)",0.10909090909090909,6,0.109091,6
+twine,4,sameFile . usesClass,"(15,)",0.09458483754512635,131,0.101075,141
+twine,4,cochange & usesClass,"(15,)",0.09271523178807947,14,0.092715,14
+twine,4,cochangeOften . cochangeOften,"(15,)",0.09116809116809117,32,0.171429,66
+twine,4,usesClass . usesClass^-1,"(15,)",0.09073724007561437,48,0.153169,87
+twine,4,cochangeOften . usesClass^-1,"(15,)",0.09003215434083602,28,0.121118,39
+twine,4,sameFile . calls^-1,"(15,)",0.08898776418242492,80,0.122186,114
+twine,4,sameFile . calls,"(15,)",0.08705882352941176,74,0.132961,119
+twine,4,cochangeOften . sameFile,"(15,)",0.0851581508515815,35,0.102625,43
+twine,4,usesClass^-1,"(15,)",0.08413926499032882,87,0.084139,87
+twine,4,sameClass . usesClass^-1,"(15,)",0.0830078125,85,0.097115,101
+twine,4,usesClass^-1 . usesClass,"(15,)",0.0801952580195258,115,0.089717,130
+twine,4,usesClass . cochangeOften,"(15,)",0.07894736842105263,30,0.107143,42
+twine,4,sameFile . usesClass^-1,"(15,)",0.07816901408450705,111,0.099105,144
+twine,4,usesClass^-1 . sameFile,"(15,)",0.07572815533980583,117,0.082852,129
+twine,4,cochange . sameClass,"(15,)",0.07103490508266994,116,0.075,123
+twine,4,cochange . calls,"(15,)",0.07043756670224119,66,0.092708,89
+twine,4,cochangeOften . calls,"(15,)",0.06818181818181818,9,0.115108,16
+twine,4,cochange . usesClass,"(15,)",0.06496519721577726,112,0.068746,119
+twine,4,cochangeOften . usesClass,"(15,)",0.06229508196721312,19,0.065359,20
+twine,4,sameClass . cochangeOften,"(15,)",0.06118143459915612,29,0.082474,40
+twine,4,cochangeOften . cochange,"(15,)",0.059178743961352656,49,0.078107,66
+twine,4,cochangeOften . calls^-1,"(15,)",0.058823529411764705,8,0.085714,12
+twine,4,cochangeOften,"(15,)",0.05627705627705628,13,0.056277,13
+twine,4,calls . cochange,"(15,)",0.05596107055961071,23,0.099768,43
+twine,4,calls^-1 . cochangeOften,"(15,)",0.05426356589147287,7,0.102941,14
+twine,4,usesClass^-1 . usesClass^-1,"(15,)",0.052917232021709636,78,0.067468,101
+twine,4,cochange . sameFile,"(15,)",0.05060166615242209,164,0.057869,189
+twine,4,cochange & usesClass^-1,"(15,)",0.050314465408805034,16,0.050314,16
+twine,4,cochange . usesClass^-1,"(15,)",0.048960138648180246,113,0.05794,135
+twine,4,cochange . cochangeOften,"(15,)",0.04879328436516264,93,0.061108,118
+twine,4,calls^-1 . cochange,"(15,)",0.048207663782447466,39,0.064399,53
+twine,4,usesClass^-1 . calls,"(15,)",0.04538799414348463,31,0.049563,34
+twine,4,cochange,"(15,)",0.04460093896713615,95,0.044601,95
+twine,4,calls^-1 . usesClass,"(15,)",0.0423728813559322,10,0.046414,11
+twine,4,sameFile . cochangeOften,"(15,)",0.041638683680322364,62,0.056217,85
+twine,4,usesClass^-1 . cochangeOften,"(15,)",0.04148471615720524,38,0.049784,46
+twine,4,cochange . cochange,"(15,)",0.0391605365642579,181,0.046382,216
+twine,4,cochange . calls^-1,"(15,)",0.03902439024390244,40,0.064577,68
+twine,4,usesClass . cochange,"(15,)",0.03757044458359424,60,0.046526,75
+twine,4,sameClass . cochange,"(15,)",0.034380776340110906,93,0.038292,104
+twine,4,sameFile . cochange,"(15,)",0.03210405004939085,195,0.037649,230
+twine,4,usesClass^-1 . cochange,"(15,)",0.030096183679801426,97,0.033395,108
+twine,4,usesClass^-1 . calls^-1,"(15,)",0.024844720496894408,8,0.024845,8

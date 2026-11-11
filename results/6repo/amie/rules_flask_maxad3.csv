@@ -1,0 +1,9 @@
+rule,template,support,head_coverage,std_confidence,body_size,amie_support,amie_std_confidence,amie_body_size,n_links,shape,description
+?i changed ?g  ?f calls ?g  => ?i changed ?f,calls,19,0.06333333333333334,0.2289156626506024,83,19,0.228916,83,1,one link,"If the fix changes g, and f calls g, it also changes f."
+?i changed ?g  ?f cochangeOften ?g  => ?i changed ?f,cochangeOften,19,0.06333333333333334,0.14615384615384616,130,19,0.146154,130,1,one link,"If the fix changes g, and f and g changed together in 3 or more earlier commits, it also changes f."
+?i changed ?g  ?g calls ?f  => ?i changed ?f,calls^-1,20,0.06666666666666667,0.1282051282051282,156,20,0.128205,156,1,one link,"If the fix changes g, and g calls f, it also changes f."
+?i changed ?g  ?f sameClass ?g  => ?i changed ?f,sameClass,186,0.62,0.04952076677316294,3756,186,0.049521,3756,1,one link,"If the fix changes g, and f and g are methods of the same class, it also changes f."
+?i changed ?g  ?f sameFile ?g  => ?i changed ?f,sameFile,261,0.87,0.04208319896807482,6202,261,0.042083,6202,1,one link,"If the fix changes g, and f and g are in the same file, it also changes f."
+?i changed ?g  ?f cochange ?g  => ?i changed ?f,cochange,96,0.32,0.03818615751789976,2514,96,0.038186,2514,1,one link,"If the fix changes g, and f and g changed together in an earlier commit, it also changes f."
+?i changed ?g  ?g usesClass ?f  => ?i changed ?f,usesClass^-1,162,0.54,0.03727565577542568,4346,162,0.037276,4346,1,one link,"If the fix changes g, and g uses the class that defines f, it also changes f."
+?i changed ?g  ?f usesClass ?g  => ?i changed ?f,usesClass,84,0.28,0.010845706907682376,7745,84,0.010846,7745,1,one link,"If the fix changes g, and f uses the class that defines g, it also changes f."
