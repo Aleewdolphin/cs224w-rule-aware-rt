@@ -266,9 +266,12 @@ print("AUROC on candidates:")
 display(pd.DataFrame(aucs).pivot_table(index=["repo", "split"], columns="method", values="AUROC").round(3))
 
 tag = ("" if DATASET == "4repo" else f"{DATASET}_") + f"{VARIANT}_ctx{CTX}_steps{TOTAL_STEPS}"
-results.to_csv(f"rt_finetune_{tag}.csv", index=False)
-pd.DataFrame(aucs).assign(best_step=BEST_STEP, train_minutes=round(TRAIN_MINUTES)).to_csv(f"rt_finetune_auroc_{tag}.csv", index=False)
-print(f"saved rt_finetune_{tag}.csv and rt_finetune_auroc_{tag}.csv (download from the Files panel on the left)")
+auroc = pd.DataFrame(aucs).assign(best_step=BEST_STEP, train_minutes=round(TRAIN_MINUTES))
+for out in [Path(".")] + ([RUN_DIR] if USE_DRIVE else []):  # Colab's own disk is wiped when the session ends
+    results.to_csv(out / f"rt_finetune_{tag}.csv", index=False)
+    auroc.to_csv(out / f"rt_finetune_auroc_{tag}.csv", index=False)
+print(f"saved rt_finetune_{tag}.csv and rt_finetune_auroc_{tag}.csv (Files panel on the left"
+      + (f"; also in Drive at {RUN_DIR}" if USE_DRIVE else "") + ")")
 """)
 
 md(r"""
