@@ -1,0 +1,13 @@
+# End-to-end smoke test on Colab with the real RT-J: about 15 minutes on a T4 or L4, under $1.
+# It checks the plumbing (clone, Drive, dataset, training, scoring, saving, resuming), not the model:
+# 20 training steps on about 20 issues of twine. Never recorded. Steps: notes/pipeline.md, "Smoke test".
+dataset: dev4
+smoke: true                  # twine only, about 20 issues, context 256, 20 steps
+model: {init: rt-j, train: true, ctx: 256, steps: 20, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}}
+    rules: {view: {tables: rules, rule_min_conf: 0.1}}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation

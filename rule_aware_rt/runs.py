@@ -630,21 +630,26 @@ def stub_scores(seed: int, frame) -> "np.ndarray":  # noqa: F821
     return out
 
 
-def start_run(drive: Path, exp: dict, run: dict, git: dict, dataset: dict, view: str, gpu: str | None = None) -> dict:
+def start_run(drive: Path, exp: dict, run: dict, git: dict, dataset: dict, view: str, gpu: str | None = None,
+              repos: list[str] | None = None) -> dict:
     """Write `run.json` with status `running` (or take over a run that never finished). Returns the run record.
 
-    No person's name or email goes in: the branch and commit identify the run.
+    `repos`: the repositories this run scores (default: all of the dataset; a smoke run scores one). The run's
+    `fingerprint` is over exactly those, so two runs have the same fingerprint when they scored the same
+    candidates. No person's name or email goes in: the branch and commit identify the run.
     """
     folder = run_dir(drive, run["run_id"])
     old = read_run_json(folder)
     if old and old["status"] == "done":
         raise PipelineError(f"run {run['run_id']} is already done; a done run is never rerun or changed")
     config = config_of(exp)
+    scored = list(repos) if repos is not None else list(dataset["exports"])
     record = {
         "run_id": run["run_id"], "experiment": exp["name"], "arm": run["arm"], "seed": run["seed"],
         "config": config, "config_hash": config_hash(config),
         "dataset": dataset["name"], "exports": {r: dict(e) for r, e in dataset["exports"].items()},
-        "fingerprint": dataset["fingerprint"], "rule_build": dataset.get("rules"), "view": view,
+        "repos": scored, "fingerprint": dataset_fingerprint({r: dataset["exports"][r]["fingerprint"] for r in scored}),
+        "rule_build": dataset.get("rules"), "view": view,
         "branch": git["branch"], "commit": git["commit"], "dirty": git["dirty"], "gpu": gpu,
         "start": old["start"] if old else now(), "end": None, "train_minutes": None, "score_minutes": None,
         "best_step": None, "status": "running", "smoke": exp["smoke"], "stub": exp["model"]["init"] == "stub",

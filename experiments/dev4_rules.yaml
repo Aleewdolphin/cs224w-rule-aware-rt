@@ -1,0 +1,14 @@
+# Today's comparison on the four repositories, as an experiment: plain RT against RT with the rule tables.
+# Same settings as notebook 04 the old way with DATASET = "4repo": context 1024, 480 steps, rules with
+# confidence >= 0.1 (5 rules). 20 to 45 minutes per run on an A100. Earlier results the old way: Recall@10
+# 0.442 (plain) and 0.438 (rules) over validation + test.
+dataset: dev4
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 480, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}}
+    rules: {view: {tables: rules, rule_min_conf: 0.1}}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation

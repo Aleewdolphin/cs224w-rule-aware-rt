@@ -305,6 +305,104 @@ def a3() -> list[str]:
 
 
 # =====================================================================================================
+# A5: notebook 04 in experiment mode, with the stub model
+# =====================================================================================================
+
+def notebook_text(path: Path) -> str:
+    """Everything a saved notebook printed, as one text."""
+    nb = json.loads(path.read_text(encoding="utf-8"))
+    return "\n".join("".join(o.get("text", [])) for c in nb["cells"] for o in c.get("outputs", []) if "text" in o)
+
+
+def run_notebook(name: str, env: dict, root: Path = ROOT, tag: str = "") -> str:
+    """Execute notebooks/<name> of the checkout at `root` with nbconvert and return what it printed."""
+    out = scratch() / "executed" / f"{Path(name).stem}{tag}.ipynb"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    sh(sys.executable, "-m", "nbconvert", "--to", "notebook", "--execute", root / "notebooks" / name, "--output", out,
+       "--ExecutePreprocessor.timeout=-1", cwd=root / "notebooks", env=env)
+    return notebook_text(out)
+
+
+def throwaway_drive(name: str, builds_from: Path | None = None) -> Path:
+    """An empty Drive folder for one check. With `builds_from`, its builds/ is a link to that Drive's builds
+    (read-only use), so runs written during the check never land on the Drive being checked."""
+    d = scratch() / name
+    shutil.rmtree(d, ignore_errors=True)
+    for folder in runs.DRIVE_FOLDERS:
+        (d / folder).mkdir(parents=True)
+    if builds_from is not None:
+        shutil.rmtree(d / "builds")
+        (d / "builds").symlink_to(builds_from / "builds", target_is_directory=True)
+    return d
+
+
+def listing(folder: Path) -> dict[str, str]:
+    """sha256 of every file under a folder (links followed), by relative path."""
+    return {str(Path(dp, f).relative_to(folder)): runs.sha256_file(Path(dp, f))
+            for dp, _, fs in os.walk(folder, followlinks=True) for f in fs if f != ".DS_Store"}
+
+
+def base_branch() -> str:
+    """The branch this work is stacked on: annie-6repo while that pull request is open, else main."""
+    for ref in ("origin/annie-6repo", "origin/main", "main"):
+        if sh("git", "rev-parse", "--verify", "--quiet", ref, ok=False).returncode == 0:
+            return ref
+    raise Skip("no origin/annie-6repo, origin/main or main to compare with")
+
+
+@check("A5", "notebook 04, experiment mode: stub runs are written once, a run left running resumes, the old cells are intact")
+def a5() -> list[str]:
+    import textwrap
+    out = []
+    d = throwaway_drive("a5_drive", drive())
+    env = {"CS224W_DRIVE": str(d), "CS224W_EXPERIMENT": "stub_smoke"}
+    text = run_notebook("04_rt_finetune.ipynb", env, tag="_a5_first")
+    folders = sorted(p for p in (d / "runs").iterdir())
+    need(len(folders) == 2, f"expected two run folders, found {[p.name for p in folders]}")
+    need("2 runs, 0 done" in text and text.count("status done") == 2, "the first execution should start at 0 done and save two runs")
+    for f in folders:
+        need(sorted(p.name for p in f.iterdir()) == ["log.txt", "per_candidate.parquet", "run.json"], f"{f.name}: unexpected files")
+        record = json.loads((f / "run.json").read_text())
+        need(record["status"] == "done" and record["stub"] and record["smoke"], f"{f.name}: run.json should say done, stub, smoke")
+    out.append(f"first execution: 2 runs, 0 done -> wrote {folders[0].name} and {folders[1].name}")
+
+    record = json.loads((folders[1] / "run.json").read_text())
+    (folders[1] / "run.json").write_text(json.dumps({**record, "status": "running", "end": None}))   # as if the session died
+    (folders[1] / "per_candidate.parquet").unlink()
+    text = run_notebook("04_rt_finetune.ipynb", env, tag="_a5_resume")
+    need(f"resuming {folders[1].name}" in text and "2 runs, 1 done" in text, "a run left `running` was not picked up again")
+    record = json.loads((folders[1] / "run.json").read_text())
+    need(record["status"] == "done" and record["resumed"] == 1 and (folders[1] / "per_candidate.parquet").exists(), "the resumed run did not finish")
+    out.append(f"a run left `running` is picked up again: resuming {folders[1].name} -> done")
+
+    before = listing(d / "runs")
+    text = run_notebook("04_rt_finetune.ipynb", env, tag="_a5_again")
+    need("2 runs, 2 done: nothing to do" in text, "the last execution should report 2 runs, 2 done")
+    need(listing(d / "runs") == before, "an execution with nothing to do changed files on Drive")
+    out.append("executed again: `2 runs, 2 done: nothing to do`, no file changed")
+
+    res = py("-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_colab_sync.py", ok=False)
+    need(res.returncode == 0, "tests/test_colab_sync.py failed:\n" + "\n".join(res.stdout.strip().splitlines()[-15:]))
+    out.append("tests/test_colab_sync.py: " + res.stdout.strip().splitlines()[-1])
+
+    base = sh("git", "merge-base", "HEAD", base_branch()).stdout.strip()
+    old = json.loads(sh("git", "show", f"{base}:notebooks/04_rt_finetune.ipynb").stdout)
+    new = json.loads((ROOT / "notebooks" / "04_rt_finetune.ipynb").read_text(encoding="utf-8"))
+    src = lambda nb, kind: ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == kind]  # noqa: E731
+    new_code = src(new, "code")
+    out.append(f"old cells against the base branch ({base[:7]}): the whole difference is the line above each cell (and its indentation)")
+    for cell in src(old, "code"):
+        same = [n for n in new_code if n == cell]
+        guarded = [n for n in new_code if n.startswith("if EXPERIMENT is None") and textwrap.dedent(n.split("\n", 1)[1]) == cell]
+        need(len(same) + len(guarded) == 1, f"an old cell is missing or changed: {cell[:60]!r}")
+        first = cell.splitlines()[0][:48]
+        out.append(f"  + {guarded[0].splitlines()[0]:38s} | {first}" if guarded else f"    {'(unchanged)':38s} | {first}")
+    need(all(m in src(new, "markdown") for m in src(old, "markdown")), "an old text cell changed")
+    shutil.rmtree(d)
+    return out
+
+
+# =====================================================================================================
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Check the experiment pipeline on a laptop (fake Drive, stub model).")

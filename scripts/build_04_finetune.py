@@ -1,4 +1,22 @@
+"""Build notebooks/04_rt_finetune.ipynb.
+
+    python scripts/build_04_finetune.py      # run from the project root; rewrites the notebook
+
+The notebook runs in two ways, chosen by `EXPERIMENT` in its first code cell:
+
+* `EXPERIMENT = None` (the old way, still works): every cell below marked `legacy(...)` runs exactly as before,
+  with `VARIANT`, `DATASET`, the zips in CS224W/ProjectFiles/ and checkpoints in rt_ckpts/. The only change to
+  those cells is the line `if EXPERIMENT is None:` above them (and the indentation that goes with it).
+* `EXPERIMENT = "<name>"` (experiment mode, pipeline pull request): the notebook reads experiments/<name>.yaml
+  from a clone of the repository, runs every run of its grid that is not finished yet, and writes one run folder
+  per run to CS224W/runs/ on Drive. See notes/pipeline.md.
+
+The experiment loop is built from the same code fragments as the legacy cells (PREPROCESS, TRAIN, SCORE below), so
+both ways train and score with the same code.
+"""
+
 import sys
+import textwrap
 from pathlib import Path
 
 import nbformat as nbf
@@ -9,6 +27,24 @@ from sync_colab_package import package_cell_source  # noqa: E402
 cells = []
 md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
 code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
+
+LEGACY_GUARD = "if EXPERIMENT is None:"            # the old way only
+RT_GUARD = "if EXPERIMENT is None or not STUB:"    # the old way, and experiment mode with a real model
+
+
+def legacy(source, guard=LEGACY_GUARD):
+    """A cell of the old notebook, unchanged except that it runs under `guard`."""
+    return guard + "\n" + textwrap.indent(source.strip(), "    ")
+
+
+def inside(source, levels):
+    """A code fragment indented for use inside the experiment loop."""
+    return textwrap.indent(source.strip(), "    " * levels)
+
+
+def swap(source, old, new):
+    assert source.count(old) == 1, f"expected exactly one {old!r} in the fragment"
+    return source.replace(old, new)
 
 md(r"""
 # Fine-tuning RT-J on GREPO: plain RT (rules off)
@@ -35,16 +71,105 @@ The first fine-tuning run (Nov 9, before the issue-text fix in PR #1) used misma
 3. *Runtime -> Run all.* Expect about 30 to 45 minutes on an A100 for `"4repo"` (480 steps) and about an hour for `"6repo"` (960 steps); about twice that on an L4.
 """)
 
-md("## 1. Setup")
+md(r"""
+## 0. Which way to run
+
+**The old way (nothing changes):** leave `EXPERIMENT = None` and use the notebook as before (`VARIANT` and `DATASET` in section 2).
+
+**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs/<run_id>/`. It writes no metrics; `05_evaluate.ipynb` computes them. Run all again after a disconnect: finished runs are skipped and an unfinished one resumes. Steps for people: `notes/pipeline.md`.
+
+One-time setup for experiment mode: a read-only GitHub token for this repository saved in Colab's Secrets (the key icon on the left) as `GH_TOKEN`, with notebook access switched on; and the shared `CS224W` folder added to your Drive as a shortcut.
+""")
 
 code(r"""
+EXPERIMENT = None   # None: the old way. "smoke", "dev4_rules", ...: run experiments/<name>.yaml from BRANCH
+BRANCH = "main"     # the branch that holds the experiment file and the code (Colab clones it)
+COMMIT = None       # None: the head of BRANCH. "<sha>": finish a batch after the branch has moved on
+SHARD = None        # None: this tab does every run. "0/2" in one tab and "1/2" in another: two tabs share the runs
+CLAIM = False       # several tabs sharing one to-do list: not available yet, leave False
+GITHUB_REPO = "Aleewdolphin/cs224w-rule-aware-rt"
+
+import os
+EXPERIMENT = os.environ.get("CS224W_EXPERIMENT") or EXPERIMENT   # a laptop run (nbconvert) sets these instead of editing
+SHARD = os.environ.get("CS224W_SHARD") or SHARD
+print("the old way: VARIANT and DATASET in section 2" if EXPERIMENT is None else f"experiment mode: {EXPERIMENT}")
+""")
+
+code(r"""
+# Experiment mode, cell "code": get the branch's code and experiment file. On a laptop the checkout itself is used.
+STUB = False
+if EXPERIMENT is not None:
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import yaml
+
+    IN_COLAB = "google.colab" in sys.modules
+
+    def git(*args, cwd=None):
+        res = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+        if res.returncode:   # the message must not show the token, so the command line is not printed
+            raise RuntimeError(f"git {args[0]} failed. Check BRANCH, COMMIT and the GH_TOKEN secret.\n{res.stderr[-400:].replace(os.environ.get('GH_TOKEN', '<token>'), '<token>')}") from None
+        return res.stdout.strip()
+
+    if IN_COLAB:
+        from google.colab import userdata
+        os.environ["GH_TOKEN"] = userdata.get("GH_TOKEN")
+        REPO_DIR = Path("/content/repo")
+        if not REPO_DIR.exists():
+            git("clone", "--quiet", f"https://{os.environ['GH_TOKEN']}@github.com/{GITHUB_REPO}.git", str(REPO_DIR))
+        git("fetch", "--quiet", "origin", cwd=REPO_DIR)
+        git("checkout", "--quiet", "-B", BRANCH, f"origin/{BRANCH}", cwd=REPO_DIR)
+        if COMMIT:
+            git("checkout", "--quiet", COMMIT, cwd=REPO_DIR)
+        os.environ["GIT_BRANCH"] = BRANCH   # a pinned commit has no branch name of its own
+        print(f"cloned {BRANCH} @ {git('rev-parse', '--short=7', 'HEAD', cwd=REPO_DIR)}")
+    else:
+        REPO_DIR = Path.cwd().parent if Path.cwd().name == "notebooks" else Path.cwd()
+        print(f"laptop: using this checkout, {git('rev-parse', '--abbrev-ref', 'HEAD', cwd=REPO_DIR)} @ "
+              f"{git('rev-parse', '--short=7', 'HEAD', cwd=REPO_DIR)} (BRANCH and COMMIT are not used)")
+    _file = REPO_DIR / "experiments" / f"{EXPERIMENT}.yaml"
+    assert _file.exists(), f"no experiments/{EXPERIMENT}.yaml on this branch"
+    STUB = (yaml.safe_load(_file.read_text()).get("model") or {}).get("init") == "stub"   # stub: no GPU, no RT install
+""")
+
+md("## 1. Setup")
+
+SETUP_PIP = r"""
 !nvidia-smi --query-gpu=name,memory.total --format=csv
 %pip install -q relational-transformer "relbench>=3"
-""")
+"""
+code(legacy(SETUP_PIP, RT_GUARD))
 
 cells.append(nbf.v4.new_code_cell(package_cell_source()))  # Recall@K and losses from rule_aware_rt/
 
 code(r"""
+# Experiment mode, cells "drive" and "pick run": use the clone's rule_aware_rt (it has the pipeline modules, which the
+# copy in the cell above does not), find the Drive folder, read the experiment and list what is left to do.
+if EXPERIMENT is not None:
+    for _mod in [m for m in sys.modules if m.split(".")[0] == "rule_aware_rt"]:
+        del sys.modules[_mod]
+    sys.path.insert(0, str(REPO_DIR))
+    from rule_aware_rt import evaluation, runs
+
+    if IN_COLAB:
+        from google.colab import drive
+        drive.mount("/content/drive")
+        print("Drive mounted")
+    DRIVE = runs.drive_root()
+    GIT = runs.git_info(REPO_DIR)
+    EXP = runs.load_experiment(EXPERIMENT, REPO_DIR)
+    DS = runs.load_dataset(EXP["dataset"], REPO_DIR)
+    STATE = runs.todo(EXP, GIT, DRIVE, SHARD, claim=CLAIM)
+    print(STATE["line"])
+    if STATE["elsewhere"]:
+        print("runs of this experiment at other commits (not rerun here; set COMMIT to continue one of those batches):")
+        for _r in STATE["elsewhere"]:
+            print("   ", _r)
+""")
+
+IMPORTS = r"""
 import json
 import subprocess
 import sys
@@ -75,11 +200,12 @@ BASE_CKPT = "stanford-star/rt-j"
 base_model = RelationalTransformer.from_pretrained(BASE_CKPT, device="cuda").to(torch.bfloat16)
 cfg = base_model.config
 print(f"RT-J: {sum(p.numel() for p in base_model.parameters()) / 1e6:.1f}M parameters, text embedder {cfg['embedder']}")
-""")
+"""
+code(legacy(IMPORTS, RT_GUARD))
 
 md("## 2. Data")
 
-code(r"""
+DATA_CELL = r"""
 DATA = Path("/content/data")
 VARIANT = "plain"  # "plain" (no rule tables) or "rules" (with notebook 03's rules and rule_links)
 DATASET = "6repo"  # "4repo" (the Nov 9 zips) or "6repo" (adds flask and poetry; rules mined over all six)
@@ -113,7 +239,8 @@ sizes = pd.DataFrame({
 })
 display(sizes)
 TRAIN_ROWS = int(sizes["train"].sum())
-""")
+"""
+code(legacy(DATA_CELL))
 
 md(r"""
 ## 3. Preprocess for RT
@@ -121,7 +248,7 @@ md(r"""
 Same as `02_rt_colab.ipynb`: RT's on-disk format plus `all-MiniLM-L12-v2` embeddings of every text cell. About a minute per repository.
 """)
 
-code(r"""
+PREPROCESS = r"""
 PRE = "/content/rt_pre"
 for r in REPOS:
     if (Path(PRE) / f"grepo-{r}" / "meta.json").exists():
@@ -134,7 +261,8 @@ for r in REPOS:
     if res.returncode:
         print(res.stdout[-3000:], res.stderr[-3000:]); raise RuntimeError(f"preprocessing failed for {r}")
     print(f"preprocessed {r} in {time.time() - t0:.0f}s")
-""")
+"""
+code(legacy(PREPROCESS))
 
 md(r"""
 ## 4. Fine-tune
@@ -146,7 +274,7 @@ One model on the `candidate-changed` task of every repository in the zip. Every 
 The per-step loss goes only to Weights & Biases, which is off, so the cell is quiet while it trains. Progress shows as `time_to_first_step` (after compiling, a few minutes), `resume_saved_at_step` every 10 minutes, and `saved: best_clf` whenever validation improves. If a session disconnects with `USE_DRIVE = True`, rerunning the notebook resumes from the last saved step.
 """)
 
-code(r"""
+TRAIN = r"""
 CTX = 1024
 TOTAL_STEPS = 480 if DATASET == "4repo" else 960   # about 2.8 and 2.4 passes over the training candidates
 EVAL_FREQ = 40
@@ -183,7 +311,8 @@ train(
 TRAIN_MINUTES = (time.time() - t0) / 60
 RUN_DIR = Path(OUT_ROOT) / "no-wandb-entity" / "grepo-finetune" / RUN_ID
 print(f"training took {TRAIN_MINUTES:.0f} minutes; checkpoints in {RUN_DIR}")
-""")
+"""
+code(legacy(TRAIN))
 
 md(r"""
 ## 5. Score: fine-tuned against zero-shot RT-J and TF-IDF
@@ -191,7 +320,7 @@ md(r"""
 All three rank the same shortlist. **Recall@K** for an issue is the number of its changed functions in the top K divided by **all** of its changed functions, including those the shortlist missed, as in `01_grepo_pipeline.ipynb` and `02_rt_colab.ipynb`. Zero-shot RT-J is rescored here at the same context size, so the two RT rows differ only in training.
 """)
 
-code(r"""
+SCORE = r"""
 best_path = RUN_DIR / "best_clf.safetensors"
 tuned_model = RelationalTransformer.from_pretrained(str(best_path), device="cuda").to(torch.bfloat16)
 from safetensors import safe_open
@@ -250,9 +379,10 @@ for repo in REPOS:
                          "AUROC": roc_auc_score(pred.changed, pred[m]) if pred.changed.nunique() > 1 else np.nan})
         print(repo, split, {m: round(aucs[-len(MODELS) + i]["AUROC"], 3) for i, m in enumerate(MODELS)})
 results = pd.DataFrame(rows)
-""")
+"""
+code(legacy(SCORE))
 
-code(r"""
+TABLES = r"""
 order = ["TF-IDF text match", "RT-J zero-shot", "RT-J fine-tuned"]
 by_split = results.groupby(["split", "method"])[["R@1", "R@5", "R@10"]].mean().round(3)
 pooled = results.groupby("method")[["R@1", "R@5", "R@10"]].mean().round(3).reindex(order)
@@ -272,7 +402,111 @@ for out in [Path(".")] + ([RUN_DIR] if USE_DRIVE else []):  # Colab's own disk i
     auroc.to_csv(out / f"rt_finetune_auroc_{tag}.csv", index=False)
 print(f"saved rt_finetune_{tag}.csv and rt_finetune_auroc_{tag}.csv (Files panel on the left"
       + (f"; also in Drive at {RUN_DIR}" if USE_DRIVE else "") + ")")
+"""
+code(legacy(TABLES))
+
+# ---- experiment mode: the loop over the experiment's runs, built from the fragments above -------------------------
+PRE_LINE, _, PREPROCESS_BODY = PREPROCESS.strip().partition("\n")
+assert PRE_LINE == 'PRE = "/content/rt_pre"'
+_settings, _tasks, _rest = TRAIN.strip().partition("TASKS = [")
+TRAIN_BODY = _tasks + _rest
+_load, _defs, _rest = SCORE.strip().partition("def make_evaluator")
+_defs, _loop, _ = (_defs + _rest).partition("MODELS = {")
+SCORE_LOAD, SCORE_DEFS = _load, _defs
+assert _settings and _load and _loop
+
+# The same training call as the legacy cell, with three things taken from the experiment instead of fixed:
+# the seed, the local context sizes (none above the context size), and which repositories are trained on.
+EXP_TRAIN = swap(TRAIN_BODY, "swa_momentum=0.9999, seed=0,", "swa_momentum=0.9999, seed=SEED,")
+EXP_TRAIN = swap(EXP_TRAIN, "local_ctx_size_list=[128, 256, 512, 1024]", "local_ctx_size_list=[c for c in (128, 256, 512, 1024) if c <= CTX]")
+EXP_TRAIN = swap(EXP_TRAIN, 'TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]',
+                 'TASKS = [(f"grepo-{r}", "candidate-changed") for r in TRAIN_REPOS]')
+EXP_SCORE_DEFS = swap(SCORE_DEFS, "shuffle_seed=0, context_seed=0,", "shuffle_seed=0, context_seed=EVAL_SEED,")
+
+md(r"""
+## Experiment mode: every run of the experiment
+
+Skipped the old way. For each run that is not finished: cell "data" (put the dataset together and apply the run's view), "train" (the same call as section 4, with the experiment's context size, steps and seed; skipped for the stub model), "score + save" (a score for every validation and test candidate, saved with `run.json`). Then the next run, until the list is empty. Validation Recall@K is printed for direction only; the numbers to report come from `05_evaluate.ipynb`.
 """)
+
+code(r"""
+if EXPERIMENT is not None:
+    import tempfile
+    import time
+
+    import pandas as pd
+
+    SCRATCH = Path("/content") if IN_COLAB else Path(tempfile.mkdtemp(prefix="cs224w_04_"))
+    while STATE["next"] is not None:
+        RUN = STATE["next"]
+        RUN_ID, SEED, LOG = RUN["run_id"], RUN["seed"], []
+
+        def say(text):
+            print(text)
+            LOG.append(text)
+
+        LOG.append(STATE["line"])
+        if RUN["status"] != "not started":
+            say(f"resuming {RUN_ID} (it was left {RUN['status']}; training continues from the last saved step)")
+        # ---- data
+        DATA = SCRATCH / "data" / RUN_ID
+        INFO = runs.assemble_dataset(DS, RUN["view"], DATA, DRIVE, smoke=EXP["smoke"])
+        REPOS, TIERS = INFO["repos"], INFO["tiers"]
+        TRAIN_REPOS = [r for r in REPOS if TIERS[r] == "familiar"]   # an unseen repository is never trained or selected on
+        say(INFO["line"])
+        RECORD = runs.start_run(DRIVE, EXP, RUN, GIT, DS, INFO["view"], repos=REPOS,
+                                gpu=None if STUB else torch.cuda.get_device_name(0))
+        runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
+        try:
+            TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS = 0.0, None, None
+            t_score = time.time()
+            if STUB:
+                PER = pd.concat([runs.candidate_frame(DATA, r, TIERS[r]) for r in REPOS], ignore_index=True)
+                PER["score"] = runs.stub_scores(SEED, PER)
+                say("stub model: scores come from a hash of (seed, repository, issue, function); no training")
+            else:
+                # ---- train
+                CTX, EVAL_SEED = EXP["model"]["ctx"], EXP["model"]["eval_seed"]
+                PRE = str(SCRATCH / "rt_pre" / (f"{DS['name']}_{INFO['view']}" + ("_smoke" if EXP["smoke"] else "")).replace(">=", "-ge-").replace("[", "-").replace("]", "").replace("+", "-"))
+__PREPROCESS__
+                TRAIN_ROWS = int(sum(len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed" / "train.parquet")) for r in TRAIN_REPOS))
+                TOTAL_STEPS = EXP["model"]["steps"] or max(1, round(EXP["model"]["passes"] * TRAIN_ROWS / 256))
+                EVAL_FREQ = min(40, max(1, TOTAL_STEPS // 2))
+                PATIENCE = min(240, TOTAL_STEPS)
+                TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
+                OUT_ROOT = str(runs.run_dir(DRIVE, RUN_ID) / "checkpoints")   # RT's trainer saves and resumes here
+__TRAIN__
+                say(f"trained {TOTAL_STEPS} steps at context {CTX} in {TRAIN_MINUTES:.0f} minutes")
+                runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
+                # ---- score
+                t_score = time.time()
+__SCORE_LOAD__
+__SCORE_DEFS__
+                frames = []
+                for repo in REPOS:
+                    frame = runs.candidate_frame(DATA, repo, TIERS[repo])
+                    for split in sorted(set(frame.split)):
+                        pred = predict({"score": tuned_model}, repo, split)
+                        frames.append(frame[frame.split == split].merge(pred[["candidate_id", "score"]], on="candidate_id", validate="one_to_one"))
+                PER = pd.concat(frames, ignore_index=True)
+                say(f"selected checkpoint: step {BEST_STEP} of {TOTAL_STEPS}")
+                del tuned_model
+                torch.cuda.empty_cache()
+            # ---- save
+            val = evaluation.issue_recalls(PER[(PER.tier == "familiar") & (PER.split == "val")])
+            say(f"val Recall@K (direction only; report from notebook 05): "
+                + ", ".join(f"R@{k} {val[f'R@{k}'].mean():.3f}" for k in (1, 5, 10)) + f" over {len(val)} issues")
+            LOG.append(f"saved {RUN_ID}, status done")
+            runs.save_run(DRIVE, RECORD, PER, log="\n".join(LOG) + "\n", train_minutes=round(TRAIN_MINUTES, 1),
+                          score_minutes=round((time.time() - t_score) / 60, 1), best_step=BEST_STEP, steps=TOTAL_STEPS)
+            print(f"saved {RUN_ID}, status done")
+        except BaseException as err:   # also a manual interrupt: the run stays on the to-do list
+            runs.fail_run(DRIVE, RECORD, f"{type(err).__name__}: {err}", log="\n".join(LOG) + "\n")
+            raise
+        STATE = runs.todo(EXP, GIT, DRIVE, SHARD, claim=CLAIM)
+        print(STATE["line"])
+""".replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN__", inside(EXP_TRAIN, 4))
+     .replace("__SCORE_LOAD__", inside(SCORE_LOAD, 4)).replace("__SCORE_DEFS__", inside(EXP_SCORE_DEFS, 4)))
 
 md(r"""
 ## What to report
@@ -289,5 +523,5 @@ nb = nbf.v4.new_notebook(cells=cells, metadata={
 })
 for i, c in enumerate(nb.cells):
     c.id = f"cell-{i:02d}"  # stable ids, so rebuilding gives a clean diff
-nbf.write(nb, "notebooks/04_rt_finetune.ipynb")
+nbf.write(nb, str(Path(__file__).resolve().parents[1] / "notebooks" / "04_rt_finetune.ipynb"))
 print("written")
