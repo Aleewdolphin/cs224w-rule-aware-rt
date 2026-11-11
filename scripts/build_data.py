@@ -2,7 +2,7 @@
 
     python scripts/build_data.py --repo twine                      # run notebook 01 for one repository
     python scripts/build_data.py --all-missing --jobs 4            # ... for every repository of configs/pools.yaml
-                                                                   #     without an export at this commit, 4 at a time
+                                                                   #     without a current export here, 4 at a time
     python scripts/build_data.py --rules pool-dev4 --dataset dev4  # run notebook 03 on a pool, write datasets/dev4.yaml
     python scripts/build_data.py --publish --dataset dev4          # copy the dataset's builds to the shared Drive,
                                                                    #     and save the baselines as runs
@@ -93,10 +93,20 @@ def export_folder(repo: str, export_id: str) -> Path:
 
 
 def local_export(repo: str, git: dict) -> str | None:
-    """The id of an export of `repo` built on this machine at this commit, if there is one."""
-    found = sorted(p.parent.parent.name for p in (work_dir() / "repos" / repo).glob(
-        f"{repo}_*_{runs.commit_tag(git)}/grepo-{repo}/fingerprint.txt"))
-    return found[-1] if found else None
+    """The id of an export of `repo` on this machine that the current code would build again unchanged, if any.
+
+    That is an export built at this commit, or at an earlier commit since which notebook 01 has not changed.
+    An export from uncommitted changes (-dirty) counts only for the same uncommitted checkout.
+    """
+    tag, current = runs.commit_tag(git), []
+    for marker in (work_dir() / "repos" / repo).glob(f"{repo}_*/grepo-{repo}/fingerprint.txt"):
+        export_id = marker.parent.parent.name
+        built_at = export_id.rsplit("_", 1)[-1]
+        if built_at == tag or (not built_at.endswith("-dirty") and not git["dirty"] and subprocess.run(
+                ["git", "diff", "--quiet", built_at, "HEAD", "--", "notebooks/01_grepo_pipeline.ipynb"],
+                cwd=ROOT, capture_output=True).returncode == 0):
+            current.append((marker.stat().st_mtime, export_id))
+    return max(current)[1] if current else None
 
 
 def build_export(repo: str, git: dict) -> dict:
@@ -179,7 +189,7 @@ def resolve_export(repo: str, git: dict, base: dict | None) -> dict:
         export_id, sha = base["exports"][repo]["id"], base["exports"][repo].get("sha256")
     if export_id is None:
         raise PipelineError(
-            f"no export of {repo} for this commit ({runs.commit_tag(git)}). Either build one "
+            f"no export of {repo} made by the current notebook 01 on this machine. Either build one "
             f"(python scripts/build_data.py --repo {repo}) or reuse the export of an existing dataset "
             "(add --exports-from <dataset>).")
     folder = export_folder(repo, export_id)
@@ -396,7 +406,7 @@ def main() -> None:
                                 epilog="See notes/pipeline.md for the steps in order.")
     p.add_argument("--repo", action="append", default=[], help="build the export of this repository (repeatable)")
     p.add_argument("--all-missing", action="store_true",
-                   help="build every repository of configs/pools.yaml that has no export at this commit")
+                   help="build every repository of configs/pools.yaml that has no current export on this machine")
     p.add_argument("--jobs", type=int, default=1, help="how many repositories to build at the same time (default 1)")
     p.add_argument("--rules", metavar="POOL", help="mine rules on this pool of configs/pools.yaml (needs --dataset)")
     p.add_argument("--dataset", metavar="NAME", help="the dataset file to write (--rules) or to use (--publish, ...)")
@@ -420,7 +430,7 @@ def main() -> None:
                 sys.exit(1)
         elif args.all_missing:
             did = True
-            print(f"every repository of configs/pools.yaml has an export at {runs.commit_tag(git)}: nothing to build")
+            print("every repository of configs/pools.yaml has a current export on this machine: nothing to build")
         if args.rules:
             did = True
             if not args.dataset:

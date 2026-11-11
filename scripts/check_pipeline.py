@@ -189,6 +189,85 @@ def a1() -> list[str]:
 
 
 # =====================================================================================================
+# A2: exports rebuilt by build_data.py; dev4 against the Nov 9 zip, dev6 against the six-repository numbers
+# =====================================================================================================
+
+@check("A2a", "exports of the four repositories rebuilt by build_data.py equal the Nov 9 zip (dataset dev4)")
+def a2a() -> list[str]:
+    out = []
+    ref = reference()
+    ds = runs.load_dataset("dev4", ROOT)
+    need(list(ds["exports"]) == FOUR and ds["rules"].startswith("pool-dev4_"), "datasets/dev4.yaml should hold the four repositories and a pool-dev4 rule build")
+    exports, _, _ = runs.dataset_builds(ds, drive())
+    for repo in FOUR:
+        prov = json.loads((exports[repo] / "provenance.json").read_text())
+        built_by_current("notebooks/01_grepo_pipeline.ipynb", prov["steps"][0]["git_commit"])
+        tables = [p.relative_to(ref / f"grepo-{repo}") for p in sorted((ref / f"grepo-{repo}").rglob("*.parquet"))
+                  if p.name not in ("rules.parquet", "rule_links.parquet")]
+        different = [str(t) for t in tables if not same_table(ref / f"grepo-{repo}" / t, exports[repo] / t)]
+        need(not different, f"{repo}: tables differ from the Nov 9 zip: {different}")
+        need((exports[repo] / "fingerprint.txt").read_text().strip() == runs.export_fingerprint(exports[repo]) == ds["exports"][repo]["fingerprint"],
+             f"{repo}: fingerprint.txt, the recomputed fingerprint and the dataset file disagree")
+        out.append(f"{repo}: {len(tables)} tables identical to the Nov 9 zip; export {ds['exports'][repo]['id']}, "
+                   f"fingerprint {ds['exports'][repo]['fingerprint'][:12]}, sha256 ok")
+    return out
+
+
+# PR #9's numbers for the two new repositories: issues per split, TF-IDF Recall@10 on validation and test.
+PR9 = {"flask": {"issues": (70, 9, 9), "tfidf_r10": (0.196, 0.341)},
+       "poetry": {"issues": (322, 40, 41), "tfidf_r10": (0.293, 0.263)}}
+
+
+def section2_checks(relbench: Path, variant: str, n_repos: int) -> list[str]:
+    """Notebook 04's own checks on a zip (its section 2, the old way), on an unpacked copy."""
+    repos = sorted(p.name.removeprefix("grepo-") for p in relbench.iterdir() if p.is_dir())
+    for r in repos:
+        has_rules = (relbench / f"grepo-{r}" / "db" / "rules.parquet").exists()
+        need(has_rules == (variant == "rules"), f"{variant} zip {'has' if has_rules else 'lacks'} rule tables for {r}")
+        for s in runs.SPLITS:
+            need((relbench / f"grepo-{r}" / "tasks" / "candidate-changed" / f"{s}.parquet").exists(), f"{r}: no {s} task")
+    need(len(repos) == n_repos, f"{variant} zip holds {len(repos)} repositories, expected {n_repos}")
+    return repos
+
+
+@check("A2b", "flask and poetry built (dataset dev6) match the six-repository numbers; --legacy-zip passes notebook 04's checks")
+def a2b() -> list[str]:
+    import pandas as pd
+    out = []
+    ds = runs.load_dataset("dev6", ROOT)
+    need(sorted(ds["exports"]) == sorted(SIX) and ds["rules"].startswith("pool-dev6_"), "datasets/dev6.yaml should hold the six repositories and a pool-dev6 rule build")
+    exports, _, manifest = runs.dataset_builds(ds, drive())
+    need(sorted(manifest["mined_on"]) == sorted(SIX), "pool-dev6 should be mined on the six repositories")
+    for repo, want in PR9.items():
+        prov = json.loads((exports[repo] / "provenance.json").read_text())
+        built_by_current("notebooks/01_grepo_pipeline.ipynb", prov["steps"][0]["git_commit"])
+        base = pd.read_csv(exports[repo] / "results" / f"{repo}_baselines.csv")
+        tfidf = base[base.method == "TF-IDF text match"].set_index("split")
+        issues = tuple(int(tfidf.issues[s]) for s in runs.SPLITS)
+        r10 = tuple(round(float(tfidf.loc[s, "R@10"]), 3) for s in ("val", "test"))
+        need(issues == want["issues"], f"{repo}: issues per split {issues}, the six-repository build has {want['issues']}")
+        need(r10 == want["tfidf_r10"], f"{repo}: TF-IDF Recall@10 (val, test) {r10}, the six-repository build has {want['tfidf_r10']}")
+        committed = pd.read_csv(ROOT / "results" / f"{repo}_baselines.csv")
+        need(base.round(9).equals(committed.round(9)), f"{repo}: the rebuilt baselines table differs from the committed results/{repo}_baselines.csv")
+        out.append(f"{repo}: issues {'/'.join(map(str, issues))}, TF-IDF Recall@10 val {r10[0]} test {r10[1]}; "
+                   f"baselines table equals results/{repo}_baselines.csv")
+    work = scratch() / "a2b_work"
+    shutil.rmtree(work, ignore_errors=True)
+    res = py("scripts/build_data.py", "--legacy-zip", "--dataset", "dev6", env={"CS224W_WORK": str(work)})
+    for variant in ("plain", "rules"):
+        z = work / "legacy" / f"grepo_relbench_dev6_{variant}.zip"
+        need(z.exists(), f"--legacy-zip did not write {z.name}:\n{res.stdout}")
+        dest = work / f"unzipped_{variant}"
+        with zipfile.ZipFile(z) as f:
+            f.extractall(dest)
+        repos = section2_checks(dest / "relbench", variant, 6)
+        out.append(f"{z.name}: {len(repos)} repositories, {'with' if variant == 'rules' else 'without'} rule tables, "
+                   f"passes notebook 04's section-2 checks and RelBench validation ({z.stat().st_size / 1e6:.0f} MB)")
+    shutil.rmtree(work)
+    return out
+
+
+# =====================================================================================================
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Check the experiment pipeline on a laptop (fake Drive, stub model).")
@@ -199,8 +278,11 @@ def main() -> None:
         for name, (title, _) in CHECKS.items():
             print(f"{name:4s} {title}")
         return
-    only = [n.strip().upper() for part in args.only for n in part.split(",") if n.strip()]
-    unknown = [n for n in only if n not in CHECKS]
+    names = {n.upper(): n for n in CHECKS}
+    asked = [n.strip().upper() for part in args.only for n in part.split(",") if n.strip()]
+    match = {a: [names[a]] if a in names else [n for n in CHECKS if n.upper().startswith(a)] for a in asked}  # A2 = A2a, A2b
+    only = [n for found in match.values() for n in found]
+    unknown = [a for a, found in match.items() if not found]
     if unknown:
         sys.exit(f"unknown check(s) {unknown}; checks are {', '.join(CHECKS)}")
     results = {}
