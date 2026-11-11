@@ -157,6 +157,17 @@ TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]
 print(f"{TRAIN_ROWS:,} training candidates, batch 256, {TRAIN_ROWS / 256:.0f} steps per pass; "
       f"{TOTAL_STEPS} steps is {TOTAL_STEPS * 256 / TRAIN_ROWS:.1f} passes. {TOKENS_PER_GPU // CTX} rows per micro-batch.")
 
+import os, shutil
+_os_link = os.link
+
+def _link_or_copy(src, dst, **kwargs):
+    try:
+        _os_link(src, dst, **kwargs)
+    except PermissionError:  # Google Drive's Colab mount does not allow hard links, which rt.train uses to publish checkpoints
+        shutil.copy2(src, dst)
+
+os.link = _link_or_copy
+
 t0 = time.time()
 train(
     embedder=cfg["embedder"], d_text=cfg["d_text"],
