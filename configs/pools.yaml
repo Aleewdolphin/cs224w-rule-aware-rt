@@ -1,0 +1,5 @@
+# Rule pools: pool name -> the familiar repositories whose TRAINING fixes the AMIE rules are mined on.
+# A pool is never edited once a rule build has used it: add a new name instead (notes/pipeline.md).
+# An unseen repository must never appear here.
+pool-dev4: [twine, jupyter-ai, dynaconf, attrs]
+pool-dev6: [attrs, dynaconf, flask, jupyter-ai, poetry, twine]
