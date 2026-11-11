@@ -575,8 +575,10 @@ def stub_branch(tree: Path, name: str, env: dict, change: str) -> dict:
         res = py(tree / "scripts" / "build_data.py", *args, cwd=tree, env=env)
         log.append(res.stdout)
         return res.stdout
-    if change == "data":       # a notebook 01 setting: shortlist 150 -> 100
-        edit_file(tree / "notebooks" / "01_grepo_pipeline.ipynb", "SHORTLIST_TOP, SHORTLIST_MAX = 50, 150", "SHORTLIST_TOP, SHORTLIST_MAX = 50, 100")
+    if change == "data":       # a notebook 01 setting: the shortlist's largest size, 150 -> 60
+        # (150 -> 100 would change nothing here: twine's largest shortlist is 98, so the export, and rightly the
+        # fingerprint, would be identical. 60 cuts 64 of twine's 86 shortlists.)
+        edit_file(tree / "notebooks" / "01_grepo_pipeline.ipynb", "SHORTLIST_TOP, SHORTLIST_MAX = 50, 150", "SHORTLIST_TOP, SHORTLIST_MAX = 50, 60")
     if change == "amie":       # a notebook 03 setting: relation sameClass dropped
         edit_file(tree / "scripts" / "build_03_amie.py", '    ev["sameClass"] = group_pairs(flin[nt], R["class_lin"][nt], R)\n', "")
         py(tree / "scripts" / "build_03_amie.py", cwd=tree)
@@ -740,7 +742,11 @@ def a9() -> list[str]:
     step("publish", ["published dataset a9: 1 exports + 1 rule build; nothing overwritten", "saved baselines_a9__tfidf__s0__",
                      "saved baselines_a9__graph_smoothing__s0__", "saved baselines_a9__rule_propagation__s0__"],
          "build_data.py", "--publish", "--dataset", "a9")
-    step("check_setup", ["dataset a9: 1 exports", "all on Drive"], "check_setup.py")
+    res = py(clone / "scripts" / "check_setup.py", cwd=clone, env=env, ok=False)   # exit 1 here: dev4 and dev6 are not on this Drive
+    a9_line = next((line.strip() for line in res.stdout.splitlines() if line.strip().startswith("dataset a9:")), "")
+    need(a9_line.endswith("all on Drive") and "dataset dev4: 5 build(s) not on Drive" in res.stdout,
+         f"check_setup.py should find dataset a9 on Drive and name dev4's builds as missing:\n{res.stdout[-600:]}")
+    out.append(f"check_setup: `{a9_line}`; names the builds of dev4 and dev6 as not on this Drive")
     text = run_notebook("04_rt_finetune.ipynb", {**env, "CS224W_EXPERIMENT": "a9_stub"}, root=clone, tag="_a9")
     need("2 runs, 0 done" in text and text.count("status done") == 2 and "2 runs, 2 done: nothing to do" in text, "notebook 04 did not finish both stub runs:\n" + text[-600:])
     out.append("notebook 04 on the stub experiment: `2 runs, 0 done`, two `saved ..., status done`, `2 runs, 2 done: nothing to do`")
