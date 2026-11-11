@@ -1,0 +1,360 @@
+"""rule_aware_rt/runs.py: names, the experiment file, dataset checks, the one Drive-write function, run folders.
+
+Everything runs against a tiny made-up export in a temporary "Drive" folder: no real data, no GPU.
+"""
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+from rule_aware_rt import runs
+from rule_aware_rt.runs import PipelineError
+
+GIT = {"commit": "ab12cd3" + "0" * 33, "commit7": "ab12cd3", "branch": "some-branch", "dirty": False}
+
+
+# ---------------------------------------------------------------------------------------------------
+# a tiny export and rule build
+# ---------------------------------------------------------------------------------------------------
+
+def make_export(folder: Path, n_issues: int = 10, n_cands: int = 4) -> Path:
+    """An export with the files runs.py reads: 10 issues (8 train, 1 val, 1 test), 4 candidates each."""
+    (folder / "db").mkdir(parents=True)
+    t0 = pd.Timestamp("2020-01-01")
+    split = ["train"] * (n_issues - 2) + ["val", "test"]
+    issues = pd.DataFrame({"issue_id": range(n_issues), "text": "an issue", "time": [t0 + pd.Timedelta(days=i) for i in range(n_issues)]})
+    cands = pd.DataFrame([{"candidate_id": i * n_cands + j, "issue_id": i, "function_id": 100 + j, "text_score": 1.0 / (j + 1),
+                           "text_rank": j + 1, "time": issues.time[i]} for i in range(n_issues) for j in range(n_cands)])
+    issues.to_parquet(folder / "db" / "issues.parquet", index=False)
+    cands.to_parquet(folder / "db" / "candidates.parquet", index=False)
+    for s in runs.SPLITS:
+        ids = [i for i in range(n_issues) if split[i] == s]
+        part = cands[cands.issue_id.isin(ids)]
+        (folder / "tasks" / "candidate-changed").mkdir(parents=True, exist_ok=True)
+        (folder / "tasks" / "issue-functions").mkdir(parents=True, exist_ok=True)
+        pd.DataFrame({"candidate_id": part.candidate_id, "timestamp": part.time, "changed": (part.text_rank == 2).astype(int)}) \
+            .to_parquet(folder / "tasks" / "candidate-changed" / f"{s}.parquet", index=False)
+        pd.DataFrame({"issue_id": ids, "function_id": [[101, 999]] * len(ids), "timestamp": issues.time[ids]}) \
+            .to_parquet(folder / "tasks" / "issue-functions" / f"{s}.parquet", index=False)
+    pd.DataFrame({"issue_id": range(n_issues), "issue_key": range(n_issues), "split": split, "n_gold": 2}) \
+        .to_parquet(folder / "eval_issue_gold.parquet", index=False)
+    (folder / "manifest.yaml").write_text(yaml.safe_dump({"name": "x", "tables": {"issues": {}, "candidates": {}}}))
+    (folder / "results").mkdir()
+    (folder / "results" / "side.csv").write_text("not a table for RT\n")
+    (folder / "fingerprint.txt").write_text(runs.export_fingerprint(folder) + "\n")
+    return folder
+
+
+def make_rules(folder: Path, repos: list[str]) -> None:
+    rules = pd.DataFrame({"rule_id": [0, 1, 2], "template": ["a", "b", "c"], "shape": ["one link", "chain", "one link"],
+                          "std_confidence": [0.5, 0.2, 0.05]})
+    links = pd.DataFrame({"issue_id": [0, 0, 9], "function_id": [100, 101, 102], "other_function_id": [101, 102, 103],
+                          "rule_id": pd.array([0, 1, 2], dtype="Int64"), "confidence": [0.5, 0.2, 0.05],
+                          "time": pd.Timestamp("2020-01-01")})
+    for repo in repos:
+        (folder / repo).mkdir(parents=True)
+        rules.to_parquet(folder / repo / "rules.parquet", index=False)
+        links.to_parquet(folder / repo / "rule_links.parquet", index=False)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """A fake Drive holding dataset `tiny` (repositories alpha, twine; a rule build mined on both) and a checkout."""
+    drive, root = tmp_path / "drive", tmp_path / "checkout"
+    monkeypatch.setenv("CS224W_DRIVE", str(drive))
+    monkeypatch.setenv("CS224W_CACHE", str(tmp_path / "cache"))
+    for d in runs.DRIVE_FOLDERS:
+        (drive / d).mkdir(parents=True)
+    exports = {}
+    for repo in ("alpha", "twine"):
+        export_id = f"{repo}_2026-01-01_ab12cd3"
+        folder = make_export(tmp_path / "build" / export_id)
+        z = runs.zip_folder(folder, tmp_path / "build" / f"{export_id}.zip")
+        runs.drive_write(runs.export_zip(drive, repo, export_id), src=z)
+        exports[repo] = {"id": export_id, "tier": "familiar", "fingerprint": (folder / "fingerprint.txt").read_text().strip(),
+                         "sha256": runs.sha256_file(z)}
+    rule_id = "pool-tiny_2026-01-01_ab12cd3"
+    make_rules(tmp_path / "build" / rule_id, list(exports))
+    manifest = {"id": rule_id, "pool": "pool-tiny", "code_commit": "ab12cd3",
+                "mined_on": {r: {"export": e["id"], "fingerprint": e["fingerprint"]} for r, e in exports.items()},
+                "applied_to": {r: e["id"] for r, e in exports.items()},
+                "chosen": {"min_std_confidence": 0.2, "maxad": 3}, "min_confidence_written": 0.01}
+    (tmp_path / "build" / rule_id / "manifest.json").write_text(json.dumps(manifest))
+    z = runs.zip_folder(tmp_path / "build" / rule_id, tmp_path / "build" / f"{rule_id}.zip")
+    runs.drive_write(runs.rule_zip(drive, rule_id), src=z)
+    (root / "datasets").mkdir(parents=True)
+    (root / "experiments").mkdir()
+    ds = {"exports": exports, "rules": rule_id, "rules_sha256": runs.sha256_file(z)}
+    (root / "datasets" / "tiny.yaml").write_text(yaml.safe_dump(ds, sort_keys=False))
+    exp = {"dataset": "tiny", "model": {"init": "stub"}, "baseline_arm": "plain",
+           "grid": {"arm": {"plain": {"view": {"tables": "plain"}}, "rules": {"view": {"tables": "rules", "rule_min_conf": 0.2}}},
+                    "seed": [0, 1]}}
+    (root / "experiments" / "exp.yaml").write_text(yaml.safe_dump(exp, sort_keys=False))
+    return {"drive": drive, "root": root, "manifest": manifest, "exp": exp, "tmp": tmp_path}
+
+
+def write_experiment(world, name, **changes):
+    exp = json.loads(json.dumps(world["exp"]))
+    for key, value in changes.items():
+        if key == "model":
+            exp["model"].update(value)
+        else:
+            exp[key] = value
+    (world["root"] / "experiments" / f"{name}.yaml").write_text(yaml.safe_dump(exp, sort_keys=False))
+    return name
+
+
+# ---------------------------------------------------------------------------------------------------
+# names
+# ---------------------------------------------------------------------------------------------------
+
+def test_run_and_build_ids_carry_the_commit():
+    assert runs.run_id("pilot_rules", "plain", 0, GIT) == "pilot_rules__plain__s0__ab12cd3"
+    assert runs.run_id("pilot_rules", "plain", 0, {**GIT, "dirty": True}) == "pilot_rules__plain__s0__ab12cd3-dirty"
+    assert runs.build_id("twine", GIT, "2026-11-10") == "twine_2026-11-10_ab12cd3"
+    assert runs.repo_of_export("filesystem_spec_2026-11-10_ab12cd3") == "filesystem_spec"
+    with pytest.raises(PipelineError):
+        runs.run_id("bad__name", "plain", 0, GIT)
+
+
+def test_drive_root_names_what_is_missing(monkeypatch, tmp_path):
+    monkeypatch.delenv("CS224W_DRIVE", raising=False)
+    if not Path(runs.COLAB_DRIVE).exists():
+        with pytest.raises(PipelineError, match="CS224W_DRIVE is not set"):
+            runs.drive_root()
+    monkeypatch.setenv("CS224W_DRIVE", str(tmp_path / "nowhere"))
+    with pytest.raises(PipelineError, match="not a folder"):
+        runs.drive_root()
+
+
+# ---------------------------------------------------------------------------------------------------
+# the one Drive-write function
+# ---------------------------------------------------------------------------------------------------
+
+def test_drive_write_refuses_an_existing_path(tmp_path):
+    dest = tmp_path / "builds" / "rules" / "x.zip"
+    runs.drive_write(dest, b"first")
+    with pytest.raises(PipelineError, match="refusing to overwrite"):
+        runs.drive_write(dest, b"second")
+    assert dest.read_bytes() == b"first"
+    assert [p.name for p in dest.parent.iterdir()] == ["x.zip"], "no temporary file is left behind"
+
+
+def test_drive_write_replaces_only_inside_an_unfinished_run(tmp_path):
+    folder = tmp_path / "runs" / "exp__plain__s0__ab12cd3"
+    runs.drive_write(folder / "run.json", json.dumps({"status": "running"}))
+    runs.drive_write(folder / "log.txt", "one", replace_in_unfinished_run=True)
+    runs.drive_write(folder / "log.txt", "two", replace_in_unfinished_run=True)
+    assert (folder / "log.txt").read_text() == "two"
+    runs.drive_write(folder / "run.json", json.dumps({"status": "done"}), replace_in_unfinished_run=True)
+    with pytest.raises(PipelineError, match="done run is frozen"):
+        runs.drive_write(folder / "log.txt", "three", replace_in_unfinished_run=True)
+    build = runs.drive_write(tmp_path / "builds" / "rules" / "x.zip", b"first")
+    with pytest.raises(PipelineError, match="only files directly inside runs"):
+        runs.drive_write(build, b"second", replace_in_unfinished_run=True)
+
+
+# ---------------------------------------------------------------------------------------------------
+# fingerprint
+# ---------------------------------------------------------------------------------------------------
+
+def test_fingerprint_follows_the_evaluation_candidates_not_the_rule_tables(tmp_path):
+    a, b = make_export(tmp_path / "a"), make_export(tmp_path / "b")
+    assert runs.export_fingerprint(a) == runs.export_fingerprint(b)
+    pd.DataFrame({"rule_id": [0]}).to_parquet(b / "db" / "rules.parquet")          # rule tables: no change
+    train = b / "tasks" / "candidate-changed" / "train.parquet"
+    pd.read_parquet(train).head(3).to_parquet(train, index=False)                  # training rows: no change
+    assert runs.export_fingerprint(a) == runs.export_fingerprint(b)
+    val = b / "tasks" / "candidate-changed" / "val.parquet"
+    pd.read_parquet(val).head(3).to_parquet(val, index=False)                      # a shorter shortlist: changes
+    assert runs.export_fingerprint(a) != runs.export_fingerprint(b)
+    assert runs.dataset_fingerprint({"x": "1", "y": "2"}) == runs.dataset_fingerprint({"y": "2", "x": "1"})
+    assert runs.dataset_fingerprint({"x": "1", "y": "2"}) != runs.dataset_fingerprint({"x": "1", "y": "3"})
+
+
+# ---------------------------------------------------------------------------------------------------
+# the experiment file
+# ---------------------------------------------------------------------------------------------------
+
+def test_grid_expands_arms_then_seeds_and_shards_split_it(world):
+    exp = runs.load_experiment("exp", world["root"])
+    grid = runs.expand_grid(exp)
+    assert [(r["arm"], r["seed"]) for r in grid] == [("plain", 0), ("plain", 1), ("rules", 0), ("rules", 1)]
+    assert grid[2]["view"] == {"tables": "rules", "rule_min_conf": 0.2}
+    all_ids = [r["run_id"] for r in runs.todo(exp, GIT, world["drive"])["runs"]]
+    halves = [[r["run_id"] for r in runs.todo(exp, GIT, world["drive"], f"{i}/2")["runs"]] for i in (0, 1)]
+    assert sorted(halves[0] + halves[1]) == sorted(all_ids) and not set(halves[0]) & set(halves[1])
+    with pytest.raises(PipelineError, match="SHARD"):
+        runs.parse_shard("2/2")
+
+
+@pytest.mark.parametrize("changes, message", [
+    ({"cache": True}, "cache: true"),
+    ({"model": {"init": "run:exp__plain__s0__ab12cd3"}}, "re-scoring"),
+    ({"model": {"init": "rt-j", "train": False, "steps": 10}}, "zero-shot"),
+    ({"model": {"select_by": "val_r10"}}, "select_by"),
+])
+def test_switches_that_are_not_switched_on_are_refused(world, changes, message):
+    name = write_experiment(world, "later", **changes)
+    with pytest.raises(PipelineError, match="not available yet") as e:
+        runs.load_experiment(name, world["root"])
+    assert message in str(e.value)
+
+
+def test_claiming_is_refused_and_bad_files_are_named(world):
+    exp = runs.load_experiment("exp", world["root"])
+    with pytest.raises(PipelineError, match="not available yet"):
+        runs.todo(exp, GIT, world["drive"], claim=True)
+    with pytest.raises(PipelineError, match="no experiments/nope.yaml"):
+        runs.load_experiment("nope", world["root"])
+    with pytest.raises(PipelineError, match="baseline_arm"):
+        runs.load_experiment(write_experiment(world, "bad", baseline_arm="other"), world["root"])
+    with pytest.raises(PipelineError, match="steps"):
+        runs.load_experiment(write_experiment(world, "nosteps", model={"init": "rt-j"}), world["root"])
+
+
+def test_smoke_means_small_settings(world):
+    exp = runs.load_experiment(write_experiment(world, "smoke", smoke=True, model={"init": "rt-j", "steps": 480}), world["root"])
+    assert exp["smoke"] and exp["model"]["ctx"] == 256 and exp["model"]["steps"] == 20
+
+
+# ---------------------------------------------------------------------------------------------------
+# dataset assembly and its three checks
+# ---------------------------------------------------------------------------------------------------
+
+def test_dataset_checks_pass_for_a_matching_rule_build(world):
+    runs.check_dataset(runs.load_dataset("tiny", world["root"]), world["manifest"])
+
+
+def test_a_mismatched_export_is_refused(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    ds["exports"]["alpha"]["id"] = "alpha_2026-02-02_ffffff0"   # another export of the same repository
+    with pytest.raises(PipelineError, match="row number") as e:
+        runs.check_dataset(ds, world["manifest"])
+    assert "alpha_2026-02-02_ffffff0" in str(e.value) and "alpha_2026-01-01_ab12cd3" in str(e.value)
+
+
+def test_an_unseen_repository_in_the_pool_is_refused(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    ds["exports"]["alpha"]["tier"] = "unseen"
+    with pytest.raises(PipelineError, match="unseen repository alpha is in the pool"):
+        runs.check_dataset(ds, world["manifest"])
+
+
+def test_a_pool_repository_missing_from_the_dataset_is_refused(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    manifest = json.loads(json.dumps(world["manifest"]))
+    manifest["mined_on"]["gamma"] = {"export": "gamma_2026-01-01_ab12cd3"}
+    with pytest.raises(PipelineError, match="mined on gamma"):
+        runs.check_dataset(ds, manifest)
+
+
+def test_views_plain_drops_rule_tables_and_rules_filters_by_confidence(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    plain = runs.assemble_dataset(ds, {"tables": "plain"}, world["tmp"] / "plain", world["drive"])
+    db = world["tmp"] / "plain" / "relbench" / "grepo-alpha" / "db"
+    assert not (db / "rules.parquet").exists() and not (db.parent / "results").exists()
+    assert plain["view"] == "plain" and plain["line"].startswith("dataset tiny: 2 exports + pool-tiny_2026-01-01_ab12cd3, sha256 ok")
+
+    info = runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.2}, world["tmp"] / "rules", world["drive"])
+    db = world["tmp"] / "rules" / "relbench" / "grepo-alpha" / "db"
+    assert list(pd.read_parquet(db / "rules.parquet").rule_id) == [0, 1]
+    assert list(pd.read_parquet(db / "rule_links.parquet").rule_id) == [0, 1]
+    assert info["view"] == "rules>=0.2" and info["counts"]["alpha"] == {"rules": 2, "rule_links": 2}
+    assert set(yaml.safe_load((db.parent / "manifest.yaml").read_text())["tables"]) >= {"rules", "rule_links"}
+
+    runs.assemble_dataset(ds, {"tables": "rules"}, world["tmp"] / "default", world["drive"])   # the build's own threshold
+    assert len(pd.read_parquet(world["tmp"] / "default" / "relbench" / "grepo-alpha" / "db" / "rules.parquet")) == 2
+
+    runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.01, "rule_shapes": ["one link"]}, world["tmp"] / "shapes", world["drive"])
+    db = world["tmp"] / "shapes" / "relbench" / "grepo-alpha" / "db"
+    assert list(pd.read_parquet(db / "rules.parquet").template) == ["a", "c"]
+    assert list(pd.read_parquet(db / "rules.parquet").rule_id) == [0, 1], "ids are row numbers, so they are renumbered"
+    assert list(pd.read_parquet(db / "rule_links.parquet").rule_id) == [0, 1]
+    with pytest.raises(PipelineError, match="below"):
+        runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.001}, world["tmp"] / "x", world["drive"])
+
+
+def test_a_changed_zip_on_drive_is_refused(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    ds["exports"]["alpha"]["sha256"] = "0" * 64
+    with pytest.raises(PipelineError, match="sha256"):
+        runs.assemble_dataset(ds, {"tables": "plain"}, world["tmp"] / "x", world["drive"])
+
+
+def test_smoke_keeps_one_repository_and_few_issues(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    info = runs.assemble_dataset(ds, {"tables": "plain"}, world["tmp"] / "smoke", world["drive"], smoke=True)
+    assert info["repos"] == ["twine"]
+    frame = runs.candidate_frame(world["tmp"] / "smoke", "twine", "familiar")
+    assert set(frame.split) == {"val", "test"} and frame.issue_id.nunique() == 2
+
+
+# ---------------------------------------------------------------------------------------------------
+# run folders and the stub model
+# ---------------------------------------------------------------------------------------------------
+
+def do_run(world, exp, run, ds):
+    record = runs.start_run(world["drive"], exp, run, GIT, ds, "plain")
+    data = runs.assemble_dataset(ds, run["view"], world["tmp"] / "data", world["drive"])
+    frames = [runs.candidate_frame(data["dir"], r, t) for r, t in data["tiers"].items()]
+    per = pd.concat(frames, ignore_index=True)
+    per["score"] = runs.stub_scores(run["seed"], per)
+    return runs.save_run(world["drive"], record, per, log="stub\n", train_minutes=0.0, score_minutes=0.0)
+
+
+def test_runs_are_saved_once_and_the_todo_list_shrinks(world):
+    exp, ds = runs.load_experiment("exp", world["root"]), runs.load_dataset("tiny", world["root"])
+    state = runs.todo(exp, GIT, world["drive"])
+    assert state["line"] == "experiment exp @ ab12cd3: 4 runs, 0 done → exp__plain__s0__ab12cd3"
+    record = do_run(world, exp, state["next"], ds)
+    folder = runs.run_dir(world["drive"], record["run_id"])
+    assert sorted(p.name for p in folder.iterdir()) == ["log.txt", "per_candidate.parquet", "run.json"]
+    saved = json.loads((folder / "run.json").read_text())
+    assert saved["status"] == "done" and saved["stub"] and saved["branch"] == "some-branch" and saved["commit"] == GIT["commit"]
+    assert saved["fingerprint"] == ds["fingerprint"] and saved["rule_build"] == ds["rules"]
+    assert "@" not in json.dumps(saved), "no email address in run.json"
+    per = pd.read_parquet(folder / "per_candidate.parquet")
+    assert list(per.columns) == runs.PER_CANDIDATE_COLUMNS and set(per.split) == {"val", "test"}
+
+    state = runs.todo(exp, GIT, world["drive"])
+    assert (state["done"], state["next"]["run_id"]) == (1, "exp__plain__s1__ab12cd3")
+    with pytest.raises(PipelineError, match="already done"):
+        runs.start_run(world["drive"], exp, {**state["runs"][0]}, GIT, ds, "plain")
+    with pytest.raises(PipelineError, match="frozen"):
+        runs.write_log(world["drive"], record["run_id"], "changed afterwards")
+    for run in [r for r in state["runs"] if r["status"] != "done"]:
+        do_run(world, exp, run, ds)
+    assert runs.todo(exp, GIT, world["drive"])["line"] == "experiment exp @ ab12cd3: 4 runs, 4 done: nothing to do"
+    assert len(runs.list_runs(world["drive"], "exp")) == 4
+
+    other = {**GIT, "commit7": "9999999", "commit": "9999999" + "0" * 33}
+    state = runs.todo(exp, other, world["drive"])   # another commit: its own to-do list, and it sees the earlier runs
+    assert state["done"] == 0 and len(state["elsewhere"]) == 4
+
+
+def test_a_run_left_running_is_picked_up_again(world):
+    exp, ds = runs.load_experiment("exp", world["root"]), runs.load_dataset("tiny", world["root"])
+    first = runs.todo(exp, GIT, world["drive"])["next"]
+    started = runs.start_run(world["drive"], exp, first, GIT, ds, "plain")
+    state = runs.todo(exp, GIT, world["drive"])
+    assert state["next"]["run_id"] == first["run_id"] and state["next"]["status"] == "running"
+    again = runs.start_run(world["drive"], exp, state["next"], GIT, ds, "plain")
+    assert again["start"] == started["start"] and again["resumed"] == 1
+
+
+def test_stub_scores_depend_only_on_seed_repo_issue_and_function():
+    frame = pd.DataFrame({"repo": ["a", "a", "b"], "issue_id": [1, 1, 1], "function_id": [5, 6, 5]})
+    s0, s0_again, s1 = runs.stub_scores(0, frame), runs.stub_scores(0, frame.iloc[::-1]), runs.stub_scores(1, frame)
+    assert list(s0) == list(s0_again[::-1]) and list(s0) != list(s1)
+    assert len(set(s0)) == 3 and all(0 <= x < 1 for x in s0)
+
+
+def test_save_run_checks_the_per_candidate_table(world):
+    exp, ds = runs.load_experiment("exp", world["root"]), runs.load_dataset("tiny", world["root"])
+    record = runs.start_run(world["drive"], exp, runs.todo(exp, GIT, world["drive"])["next"], GIT, ds, "plain")
+    with pytest.raises(PipelineError, match="missing columns"):
+        runs.save_run(world["drive"], record, pd.DataFrame({"repo": ["a"]}))

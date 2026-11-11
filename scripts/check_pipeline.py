@@ -268,6 +268,43 @@ def a2b() -> list[str]:
 
 
 # =====================================================================================================
+# A3: rule_aware_rt/runs.py refuses what it must refuse
+# =====================================================================================================
+
+def refused(fn, *words: str) -> str:
+    """Call fn, which must be refused with a PipelineError that mentions every word; return the first line."""
+    try:
+        fn()
+    except runs.PipelineError as e:
+        text = str(e)
+        need(all(w in text for w in words), f"refused, but the message does not mention {words}:\n{text}")
+        return text.splitlines()[0]
+    raise AssertionError("was not refused")
+
+
+@check("A3", "runs.py refuses a mismatched export, an unseen repository in the pool and an overwrite on Drive")
+def a3() -> list[str]:
+    out = []
+    ds = runs.load_dataset("dev4", ROOT)
+    _, _, manifest = runs.dataset_builds(ds, drive())
+    wrong = json.loads(json.dumps(ds))
+    wrong["exports"]["twine"]["id"] = "twine_2026-01-01_0000000"
+    out.append("mismatched export -> " + refused(lambda: runs.check_dataset(wrong, manifest), "twine_2026-01-01_0000000", "row number"))
+    wrong = json.loads(json.dumps(ds))
+    wrong["exports"]["attrs"]["tier"] = "unseen"
+    out.append("unseen repository in the pool -> " + refused(lambda: runs.check_dataset(wrong, manifest), "unseen repository attrs", "never be mined"))
+    target = runs.rule_zip(drive(), ds["rules"])
+    before = runs.sha256_file(target)
+    out.append("write to an existing Drive path -> " + refused(lambda: runs.drive_write(target, b"overwritten"), "refusing to overwrite"))
+    need(runs.sha256_file(target) == before, "the file on Drive changed")
+    need(not [p for p in target.parent.iterdir() if p.name.endswith(".tmp")], "a temporary file was left on Drive")
+    res = py("-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_runs.py", ok=False)
+    need(res.returncode == 0, "tests/test_runs.py failed:\n" + "\n".join(res.stdout.strip().splitlines()[-15:]))
+    out.append("tests/test_runs.py: " + res.stdout.strip().splitlines()[-1])
+    return out
+
+
+# =====================================================================================================
 
 def main() -> None:
     p = argparse.ArgumentParser(description="Check the experiment pipeline on a laptop (fake Drive, stub model).")
