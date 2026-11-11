@@ -17,6 +17,7 @@ CS224W project by Abraham Alappat, Owen Jung and Annie Lee. Given a GitHub issue
 | `notes/milestone_annie_draft.md` | Draft of the model and RT sections of the milestone. |
 | `results/`, `figures/` | Baseline results and plots; `results/amie/` holds the mined rule lists, `results/amie_*.csv` and `results/rule_*.csv` the rule counts, rule propagation and coverage. |
 | `notes/semantic_loss_design.md` | How the semantic losses adapt the paper, how the rule tables feed the rule loss, and open decisions. |
+| `notes/rt_vs_baselines.md` | Fine-tuned RT against every baseline with paired tests, and where Recall@10 is lost (K cap, shortlist, ranking). Built by `scripts/compare_rt_baselines.py`. |
 | `notes/annie_meeting_notes.md` | Findings, decisions for the team, paper links and reading guide. |
 | `CS224W Project Plan.txt`, `cs224W_Project_Proposal-3.pdf` | Plan and proposal. |
 
