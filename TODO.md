@@ -16,6 +16,7 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 - [ ] **Rule tables alone don't change pooled Recall@10** (owner: Abraham/Owen; notebook 03 section 9, notebook 04 `VARIANT = "rules"`)
   0.438 with rules vs 0.442 plain on 111 issues (one run each, within noise); twine improves (test 0.389 -> 0.492), attrs drops (0.570 -> 0.505). Likely the dense `sameClass` links (next item) crowding the 1024-cell context. Try exporting without `sameClass`, and with the two-relation rules, then rerun 04.
+  Owen's side (PR #6): the consistency loss skips `sameClass` by default (`RT_WITH_RULES`), and `rule_aware_rt.metrics.paired_comparison` puts the difference at -0.004, 95% CI [-0.054, +0.047]. The export and rerun are Abraham's.
 
 - [ ] **RuleLinks are dominated by same-class links** (owner: Abraham; notebook 03 section 9)
   At the validation-chosen setting (pooled rules, one link, confidence >= 0.1) each issue has 365-994 rule links, and `sameClass` (confidence 0.11) makes up 80-90% of them; RT already sees class membership through `functions.class_id`. Decide with Annie/Owen whether rule attention and the consistency loss should use all links (each carries `confidence`, so they can filter) or whether the export should drop dense, low-confidence templates. Revisit the threshold once RT's own validation score can tune it.
@@ -35,11 +36,21 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [ ] **Shortlist neighbours are ordered by their own text score** (owner: Annie/Owen; marker `neighbour-order`, cell 14)
   The graph expansion should catch functions text misses, but sorting neighbours by text score puts exactly those last (a function co-changed with 5 top-50 functions loses to one with a single weak link and a slightly better text score). Order by link strength instead (number or weight of links into the top 50). Likely part of why the shortlist loses to top-N text; do together with `shortlist-vs-text`.
 
-- [ ] **Labels at the same timestamp may leak into RT's context** (owner: Annie/Owen; marker `same-time-labels`, cell 17)
-  All candidates of an issue share its timestamp. If RT shows context rows with time <= the prediction's time (not <), labels of the same issue's other candidates could be visible. Test empirically: flip context labels and check whether predictions move. Related: `split-by-fix-time` (train fixes landing after val/test issues are filed).
-
 - [ ] **Superseded versions look current in the export** (owner: Annie/Owen; marker `superseded-versions`, cell 17)
   About 90% of `functions` rows (jupyter-ai) are superseded by a newer row, and with no end time RT can't tell which version is current at the issue's time. Export only versions with real code changes (`modified`), shrinking the tables about 6-10x. Same root cause as `cochange-modified`.
+  Not a leak, and **don't add an end ("close") time column**: a row's cells are visible whenever the row is, so an end time would tell RT, at issue time, that a later commit (often the fix) changes the function. The leak-free form of "this version was superseded" is a row dated when it happened, and the export already has one: the newer version's row (dated at its `valid_from`) points back through `previous_version_id`, and RT only sees it once it exists. The real problem is context budget: most rows are identical copies from file touches. Collapsing consecutive identical versions (or keeping only `modified` ones) fixes that without leaking.
+
+### Owen: evaluation and loss work from the project plan
+
+- [x] **Recall@K code**: `rule_aware_rt/metrics.py`, used by notebooks 01, 02 and 04 (PR #6).
+- [x] **Rule-consistency penalty**: `rule_aware_rt/losses.py`: `rule_semantic_loss` plus the rule-free `count_semantic_loss`, presets per experiment, and `rule_links_by_issue` reading notebook 03's tables (PR #6).
+- [ ] **Run the rule loss glue on a real notebook 03 export**: tested on tables with the export's exact columns only; needs Java and the AMIE jar locally.
+- [ ] **Training step that scores whole issues** (with Annie): every loss except plain BCE needs it; RT's `rt.train` samples rows independently.
+- [ ] **Step loss for next-function prediction, with STOP**: `listwise_loss` covers step 0 without STOP.
+- [ ] **Evaluation on the unseen-repository test set**: the repositories aren't chosen yet.
+- [ ] **Ablation runner and significance tests across seeds**: `paired_comparison` covers issue-level tests; no runner, no repeated seeds yet.
+- [ ] **Subset studies as code**: fix size and per repo were done once by hand (Nov 10: RT beats TF-IDF on 5+ function fixes, R@10 +0.078, 23 wins / 5 losses).
+- [ ] **Rule-violation analysis**: placeholder in `rule_aware_rt/metrics.py` section 5.
 
 ### Low
 
@@ -49,20 +60,8 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [ ] **Script to run notebook 01 over all repos** (owner: Annie, data pipeline; suggested file `scripts/run_repos.sh`)
   The notebook handles one repo per run (`GREPO_REPO`), and the per-repo runs, `notebooks/runs/*.ipynb` and the zip were made by hand. A driver script would: run 01 for each repo given (default: twine, jupyter-ai, dynaconf, attrs) with `jupyter nbconvert --execute --output-dir notebooks/runs --output <repo>.ipynb`; keep going if one repo fails and list failures at the end; optionally build `data/grepo_relbench.zip`. Loop around the notebook rather than inside it (cells share globals; memory; per-repo failures). Then point the rebuild loop in CONTRIBUTING.md at the script. Papermill is an alternative to the env var.
 
-- [ ] **Commit the notebook that combines results across repos** (owner: Annie/Owen; no marker, see cell 0)
-  Whatever produced `combined_shortlist_coverage.csv` and the pooled 93-issue table isn't in the repo.
-
-- [ ] **Commit the edge-type decoding check** (owner: Annie/Owen; see cell 4)
-  The `EDGE_TYPES` mapping has no evidence in the repo. Add a short cell that matches each edge type against the `contain` / `call` / `superclasses` / `previous` columns (about 15 lines).
-
-- [ ] **Partial downloads are silently reused** (owner: Annie/Owen; marker `partial-download`, cell 3)
-  Download to a temp file and rename when complete. Matters when adding repos (possibly what happened with tox).
-
-- [ ] **`is_test` regex misses `*-test` packages** (owner: Annie/Owen; marker `test-regex`, cell 5)
-  e.g. `jupyter-ai-test/`. For every new repo, list unflagged paths containing "test".
-
-- [ ] **Commit-index assert** (owner: Annie/Owen; marker `commit-assert`, cell 5)
-  Also check `end`; use a `{sha: index}` dict instead of `list.index` (too slow for large repos).
+- [ ] **`is_test` regex misses test files outside `tests/`** (owner: Annie/Owen; marker `test-regex`, cell 5). **Raise to medium: it affects labels.**
+  Checked on all four repos (Nov 10). twine and attrs: nothing missed. jupyter-ai: 9 function versions in `packages/jupyter-ai-test/`, none labelled. **dynaconf: 343 missed, and 16 gold labels in 8 issues are test code** (`tests_functional/.../tests.py` 11, `example/django_example/polls/tests.py` 4, one in `tests_functional/custom_loader/`). The regex needs `tests_*/` directories and `tests.py` files, but must keep `dynaconf/vendor/click/testing.py` (library code) unflagged. Changes dynaconf's labels and results, so it needs review and a rerun of 01, 03 and 04.
 
 - [ ] **Split by filing time, not fix time** (owner: Annie/Owen; marker `split-by-fix-time`, cell 8)
   A train issue's fix can land after val/test issues are filed. Harmless for the baselines; check together with the RT leakage question (`db_cutoff=None`) before RT uses train labels as context.
@@ -78,9 +77,6 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 - [ ] **Shortlist links don't match the evidence** (owner: Annie/Owen; marker `shortlist-links`, cell 14)
   The shortlist uses calls + co-change and no siblings; the section 5 grid search picked calls = 0, siblings = 0.25, co-change = 1.0. Ranking usefulness isn't coverage usefulness, so measure coverage per link type and choose from that.
-
-- [ ] **Duplicate rows in `<repo>_per_issue.csv` after interactive re-runs** (owner: Annie/Owen; marker `per-issue-dupes`, cell 15)
-  `per_issue` is a global list appended by every `evaluate()` call. Clean top-to-bottom runs are fine; re-running cell 10 or 12 duplicates rows. Drop duplicates on (issue_key, method) before saving.
 
 ## For the write-up
 
@@ -112,6 +108,24 @@ Not code changes; things the report has to say.
 - **Metric:** Recall@K only, or Hit@K too? (Hit@K is one line from the per-issue CSVs.)
 
 ## Done
+
+- [x] **Labels at the same timestamp may leak into RT's context** (owner: Owen; was `same-time-labels`, medium)
+  They don't. RT's sampler never puts a task (label) row with exactly the prediction's timestamp into the context: `same_horizon_task_row` and `edge_same_horizon_task` in `rustler/src/fly.rs` (RT v1.11.0, commit cf91f45, the PyPI version notebook 04 installs) apply to seed selection, random walks, edge expansion and the BFS. Other rows are visible up to and including the prediction's time. So an issue's candidates, which share its timestamp, never see each other's labels. **Do not add a timestamp tiebreak** (distinct times per candidate): later candidates would then see earlier ones' labels. The comment in notebook 01's export cell now says this. Still open and separate: `split-by-fix-time`.
+
+- [x] **Commit the notebook that combines results across repos** (owner: Owen; low)
+  `scripts/combine_results.py` rebuilds `results/combined_shortlist_coverage.csv` byte for byte from the per-repo CSVs and adds `results/combined_baselines.csv` (Recall@1/5/10 per method for val, test and val+test). `tests/test_combine_results.py` fails if either goes stale.
+
+- [x] **Commit the edge-type decoding check** (owner: Owen; low)
+  New cell after notebook 01's graph cell asserts it on every run. On all four repos, contains, inherits and previous-version match their columns exactly in both directions; calls are the `call` column plus links to other versions of the same callees (84% of call edges in the column on twine, 65% on dynaconf), every extra edge explained.
+
+- [x] **Partial downloads are silently reused** (owner: Owen; was `partial-download`, low)
+  Notebook 01 downloads to `<name>.part` and renames when complete. Files from before this change aren't re-checked.
+
+- [x] **Commit-index assert** (owner: Owen; was `commit-assert`, low)
+  Dict lookup instead of `list.index`, and end times are checked too (`end_commit` is `"none"` for nodes alive at the last commit). Holds on all four repos.
+
+- [x] **Duplicate rows in `<repo>_per_issue.csv` after interactive re-runs** (owner: Owen; was `per-issue-dupes`, low)
+  Notebook 01 keeps the latest row per (issue, method) before saving; `combine_results.py` refuses duplicates.
 
 - [x] **Check that RT reads our time columns as datetimes** (owner: Annie; was `rt-time-dtype`, high)
   RT's preprocessing log for the fixed export shows column statistics computed "from 69/85 rows up to val_timestamp" and no "no timestamp" warning, so the `datetime64[us]` columns are read as times and future rows stay hidden. Casting to `[ns]` is no longer needed for correctness.
