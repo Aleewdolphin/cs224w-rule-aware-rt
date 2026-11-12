@@ -122,7 +122,7 @@ Same as `02_rt_colab.ipynb`: RT's on-disk format plus `all-MiniLM-L12-v2` embedd
 """)
 
 code(r"""
-PRE = "/content/rt_pre"
+PRE = f"/content/rt_pre_{DATASET}_{VARIANT}"  # the local disk survives a session restart, so another build's leftovers must not be reused
 for r in REPOS:
     if (Path(PRE) / f"grepo-{r}" / "meta.json").exists():
         print("already preprocessed:", r); continue

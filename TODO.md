@@ -112,6 +112,12 @@ Not code changes; things the report has to say.
 - **Rules zip provenance.** `grepo_relbench.zip` was rebuilt by Annie on Nov 9 from commit `32acd2f` (01 on all four repos, then 03); `results/amie*` and `results/rule_*` regenerated unchanged. The `grepo_relbench.zip` in Drive's `CS224W/ProjectFiles/` should be this build (24.0 MB), not the pre-fix export with the same name.
 - **Zero-shot RT changed between the two runs** (Recall@10 0.255 plain vs 0.227 rules) although the model is the same, which is expected because it reads the rule tables; worth a look if anyone sees it differently.
 
+## Please double-check (Nov 11 six-repo runs)
+
+- **First rules attempt was a silent rerun of plain.** After plain finished, the rules run was started in the same Colab machine after "Restart session", which keeps `/content`. Notebook 04 skipped preprocessing because `/content/rt_pre/grepo-*/meta.json` already existed, so it trained on plain data and reproduced plain's numbers exactly. That run's Drive folder was renamed and the run redone on a fresh runtime; the reported rules run has different zero-shot numbers (Recall@10 0.215 vs 0.229) and best step 880 vs 440. Notebook 04 now preprocesses into `/content/rt_pre_<DATASET>_<VARIANT>`.
+- **Rule-link density.** Six-repo rule links are very dense (median 1,660–8,203 per issue) at the validation-chosen threshold 0.05; threshold 0.10 keeps 5 rules with nearly the same validation score (0.425 vs 0.440) and may suit RT's 1024-cell context better.
+- **Multi-shard snapshots.** Pylint (and networkx) were skipped because their GREPO snapshots are split into two arrow files, and notebook 01 only reads `data-00000-of-00001.arrow`.
+
 ## Questions for the team
 
 - **Metric:** Recall@K only, or Hit@K too? (Hit@K is one line from the per-issue CSVs.)
@@ -141,6 +147,9 @@ Not code changes; things the report has to say.
 
 - [x] **Fine-tune plain RT and RT with rule tables** (owner: Annie; notebook 04)
   On 111 val+test issues, Recall@1/5/10: plain 0.105 / 0.303 / 0.442, with rule tables 0.104 / 0.293 / 0.438, TF-IDF 0.125 / 0.365 / 0.465, zero-shot 0.038 / 0.170 / 0.255. CSVs in `results/rt_finetune_{plain,rules}_ctx1024_steps480.csv`; write-up in `notes/milestone_annie_draft.md`.
+
+- [x] **Six-repo build and RT runs** (owner: Annie; branch `annie-6repo`)
+  Flask and poetry added (210 val+test issues), AMIE re-mined over all six (9 rules), notebook 04 run with `DATASET = "6repo"` (960 steps). Recall@10 pooled: plain RT 0.359, with rule tables 0.339, TF-IDF 0.376, graph smoothing 0.409 (significantly above plain RT, p = 0.015). Plain RT vs TF-IDF and rules vs plain are not significant. Outputs in `results/6repo/` and `results/rt_finetune_*6repo*`; write-up in `notes/milestone_annie_draft.md`.
 
 - [x] **Co-change should use real code changes, not new versions** (owner: Abraham; was `cochange-modified`, high)
   Co-change now uses GREPO's `modified` flag. Effect on val/test (old -> new R@10 of TF-IDF + graph smoothing): twine test 0.610 -> 0.636, jupyter-ai val 0.462 -> 0.431 / test 0.227 -> 0.245, dynaconf val 0.326 -> 0.406 / test 0.259 -> 0.297, attrs unchanged (the grid search picks no graph term). Mass-refactor cutoff now skips 1-13 commits per repo instead of 110 of 278 on jupyter-ai.

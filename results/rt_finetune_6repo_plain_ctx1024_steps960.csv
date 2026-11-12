@@ -1,0 +1,631 @@
+repo,split,issue_id,method,R@1,R@5,R@10
+attrs,val,111,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,111,RT-J fine-tuned,0.0,0.0,1.0
+attrs,val,111,TF-IDF text match,1.0,1.0,1.0
+attrs,val,112,RT-J zero-shot,0.5,1.0,1.0
+attrs,val,112,RT-J fine-tuned,0.5,1.0,1.0
+attrs,val,112,TF-IDF text match,0.5,1.0,1.0
+attrs,val,113,RT-J zero-shot,0.0,0.0,1.0
+attrs,val,113,RT-J fine-tuned,0.0,1.0,1.0
+attrs,val,113,TF-IDF text match,1.0,1.0,1.0
+attrs,val,114,RT-J zero-shot,0.0,1.0,1.0
+attrs,val,114,RT-J fine-tuned,0.5,1.0,1.0
+attrs,val,114,TF-IDF text match,0.0,1.0,1.0
+attrs,val,115,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,115,RT-J fine-tuned,0.0,0.0,0.0
+attrs,val,115,TF-IDF text match,0.0,0.0,0.0
+attrs,val,116,RT-J zero-shot,0.0,0.0,0.1111111111111111
+attrs,val,116,RT-J fine-tuned,0.1111111111111111,0.2222222222222222,0.5555555555555556
+attrs,val,116,TF-IDF text match,0.0,0.0,0.3333333333333333
+attrs,val,117,RT-J zero-shot,0.0,0.0,0.25
+attrs,val,117,RT-J fine-tuned,0.0,0.25,0.5
+attrs,val,117,TF-IDF text match,0.0,0.25,0.5
+attrs,val,118,RT-J zero-shot,0.25,0.25,0.25
+attrs,val,118,RT-J fine-tuned,0.25,0.25,0.25
+attrs,val,118,TF-IDF text match,0.25,0.5,0.5
+attrs,val,119,RT-J zero-shot,0.0,1.0,1.0
+attrs,val,119,RT-J fine-tuned,1.0,1.0,1.0
+attrs,val,119,TF-IDF text match,0.0,1.0,1.0
+attrs,val,120,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,120,RT-J fine-tuned,0.0,1.0,1.0
+attrs,val,120,TF-IDF text match,0.0,1.0,1.0
+attrs,val,121,RT-J zero-shot,0.04,0.12,0.16
+attrs,val,121,RT-J fine-tuned,0.04,0.16,0.24
+attrs,val,121,TF-IDF text match,0.04,0.12,0.2
+attrs,val,122,RT-J zero-shot,0.0,0.0,0.0
+attrs,val,122,RT-J fine-tuned,0.047619047619047616,0.09523809523809523,0.23809523809523808
+attrs,val,122,TF-IDF text match,0.0,0.047619047619047616,0.09523809523809523
+attrs,val,123,RT-J zero-shot,0.0,1.0,1.0
+attrs,val,123,RT-J fine-tuned,0.0,1.0,1.0
+attrs,val,123,TF-IDF text match,0.0,1.0,1.0
+attrs,val,124,RT-J zero-shot,0.03571428571428571,0.03571428571428571,0.03571428571428571
+attrs,val,124,RT-J fine-tuned,0.0,0.0,0.03571428571428571
+attrs,val,124,TF-IDF text match,0.0,0.0,0.0
+attrs,test,125,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,125,RT-J fine-tuned,0.08333333333333333,0.16666666666666666,0.16666666666666666
+attrs,test,125,TF-IDF text match,0.0,0.08333333333333333,0.08333333333333333
+attrs,test,126,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,126,RT-J fine-tuned,0.0,0.0,0.0
+attrs,test,126,TF-IDF text match,0.0,0.0,0.0
+attrs,test,127,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,127,RT-J fine-tuned,0.0,0.1,0.3
+attrs,test,127,TF-IDF text match,0.0,0.3,0.3
+attrs,test,128,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,128,RT-J fine-tuned,0.5,0.5,0.5
+attrs,test,128,TF-IDF text match,0.5,0.5,1.0
+attrs,test,129,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,129,RT-J fine-tuned,0.0,0.0,0.0
+attrs,test,129,TF-IDF text match,0.0,0.5,0.5
+attrs,test,130,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,130,RT-J fine-tuned,0.0,0.2222222222222222,0.2222222222222222
+attrs,test,130,TF-IDF text match,0.1111111111111111,0.5555555555555556,0.5555555555555556
+attrs,test,131,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,131,RT-J fine-tuned,0.0,0.0,1.0
+attrs,test,131,TF-IDF text match,0.0,1.0,1.0
+attrs,test,132,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,132,RT-J fine-tuned,0.0,1.0,1.0
+attrs,test,132,TF-IDF text match,1.0,1.0,1.0
+attrs,test,133,RT-J zero-shot,0.0,0.0,1.0
+attrs,test,133,RT-J fine-tuned,1.0,1.0,1.0
+attrs,test,133,TF-IDF text match,1.0,1.0,1.0
+attrs,test,134,RT-J zero-shot,0.0,0.0,1.0
+attrs,test,134,RT-J fine-tuned,0.0,1.0,1.0
+attrs,test,134,TF-IDF text match,0.0,0.0,1.0
+attrs,test,135,RT-J zero-shot,0.0,0.0,0.0
+attrs,test,135,RT-J fine-tuned,0.0,1.0,1.0
+attrs,test,135,TF-IDF text match,0.0,1.0,1.0
+attrs,test,136,RT-J zero-shot,0.0,0.0,0.07142857142857142
+attrs,test,136,RT-J fine-tuned,0.03571428571428571,0.17857142857142858,0.2857142857142857
+attrs,test,136,TF-IDF text match,0.03571428571428571,0.17857142857142858,0.25
+attrs,test,137,RT-J zero-shot,0.0,1.0,1.0
+attrs,test,137,RT-J fine-tuned,0.0,0.5,0.5
+attrs,test,137,TF-IDF text match,0.5,1.0,1.0
+attrs,test,138,RT-J zero-shot,0.058823529411764705,0.11764705882352941,0.29411764705882354
+attrs,test,138,RT-J fine-tuned,0.058823529411764705,0.29411764705882354,0.4117647058823529
+attrs,test,138,TF-IDF text match,0.058823529411764705,0.23529411764705882,0.4117647058823529
+dynaconf,val,123,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,123,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,val,123,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,124,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,124,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,val,124,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,125,RT-J zero-shot,0.1111111111111111,0.2222222222222222,0.2222222222222222
+dynaconf,val,125,RT-J fine-tuned,0.0,0.2222222222222222,0.2222222222222222
+dynaconf,val,125,TF-IDF text match,0.0,0.1111111111111111,0.2222222222222222
+dynaconf,val,126,RT-J zero-shot,1.0,1.0,1.0
+dynaconf,val,126,RT-J fine-tuned,1.0,1.0,1.0
+dynaconf,val,126,TF-IDF text match,1.0,1.0,1.0
+dynaconf,val,127,RT-J zero-shot,0.0,1.0,1.0
+dynaconf,val,127,RT-J fine-tuned,1.0,1.0,1.0
+dynaconf,val,127,TF-IDF text match,0.0,1.0,1.0
+dynaconf,val,128,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,128,RT-J fine-tuned,0.0,0.6666666666666666,0.6666666666666666
+dynaconf,val,128,TF-IDF text match,0.0,0.3333333333333333,0.6666666666666666
+dynaconf,val,129,RT-J zero-shot,0.0,1.0,1.0
+dynaconf,val,129,RT-J fine-tuned,0.0,0.0,1.0
+dynaconf,val,129,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,130,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,130,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,val,130,TF-IDF text match,0.5,1.0,1.0
+dynaconf,val,131,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,131,RT-J fine-tuned,0.0,0.5,0.75
+dynaconf,val,131,TF-IDF text match,0.0,0.5,0.5
+dynaconf,val,132,RT-J zero-shot,0.0,0.0,0.1111111111111111
+dynaconf,val,132,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,val,132,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,133,RT-J zero-shot,0.0,0.0,0.2
+dynaconf,val,133,RT-J fine-tuned,0.0,0.2,0.4
+dynaconf,val,133,TF-IDF text match,0.0,0.0,0.2
+dynaconf,val,134,RT-J zero-shot,0.0,0.0,0.5
+dynaconf,val,134,RT-J fine-tuned,0.5,0.5,0.5
+dynaconf,val,134,TF-IDF text match,0.5,0.5,0.5
+dynaconf,val,135,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,135,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,val,135,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,136,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,val,136,RT-J fine-tuned,0.0,0.3,0.4
+dynaconf,val,136,TF-IDF text match,0.0,0.0,0.0
+dynaconf,val,137,RT-J zero-shot,0.0,0.0,0.1
+dynaconf,val,137,RT-J fine-tuned,0.05,0.1,0.2
+dynaconf,val,137,TF-IDF text match,0.0,0.05,0.05
+dynaconf,test,138,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,138,RT-J fine-tuned,0.0,0.5,0.5
+dynaconf,test,138,TF-IDF text match,0.0,0.5,0.5
+dynaconf,test,139,RT-J zero-shot,0.09090909090909091,0.18181818181818182,0.18181818181818182
+dynaconf,test,139,RT-J fine-tuned,0.09090909090909091,0.2727272727272727,0.2727272727272727
+dynaconf,test,139,TF-IDF text match,0.0,0.18181818181818182,0.2727272727272727
+dynaconf,test,140,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,140,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,140,TF-IDF text match,0.0,0.0,0.5
+dynaconf,test,141,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,141,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,141,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,142,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,142,RT-J fine-tuned,0.0,0.0,1.0
+dynaconf,test,142,TF-IDF text match,0.0,1.0,1.0
+dynaconf,test,143,RT-J zero-shot,0.0,0.25,0.25
+dynaconf,test,143,RT-J fine-tuned,0.0,0.25,0.25
+dynaconf,test,143,TF-IDF text match,0.0,0.25,0.25
+dynaconf,test,144,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,144,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,144,TF-IDF text match,0.0,0.0,0.5
+dynaconf,test,145,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,145,RT-J fine-tuned,0.1,0.1,0.3
+dynaconf,test,145,TF-IDF text match,0.0,0.0,0.2
+dynaconf,test,146,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,146,RT-J fine-tuned,0.0,0.2,0.2
+dynaconf,test,146,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,147,RT-J zero-shot,0.0,1.0,1.0
+dynaconf,test,147,RT-J fine-tuned,1.0,1.0,1.0
+dynaconf,test,147,TF-IDF text match,1.0,1.0,1.0
+dynaconf,test,148,RT-J zero-shot,0.14285714285714285,0.14285714285714285,0.14285714285714285
+dynaconf,test,148,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,148,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,149,RT-J zero-shot,0.0,0.1111111111111111,0.1111111111111111
+dynaconf,test,149,RT-J fine-tuned,0.0,0.1111111111111111,0.1111111111111111
+dynaconf,test,149,TF-IDF text match,0.0,0.1111111111111111,0.1111111111111111
+dynaconf,test,150,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,150,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,150,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,151,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,151,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,151,TF-IDF text match,0.0,0.0,0.0
+dynaconf,test,152,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,152,RT-J fine-tuned,0.0,0.04,0.08
+dynaconf,test,152,TF-IDF text match,0.04,0.04,0.04
+dynaconf,test,153,RT-J zero-shot,0.0,0.0,0.0
+dynaconf,test,153,RT-J fine-tuned,0.0,0.0,0.0
+dynaconf,test,153,TF-IDF text match,0.0,0.0,0.0
+flask,val,70,RT-J zero-shot,0.0,0.0,0.0
+flask,val,70,RT-J fine-tuned,0.0,0.0,0.0
+flask,val,70,TF-IDF text match,0.0,0.0,0.0
+flask,val,71,RT-J zero-shot,0.0,0.0,0.0
+flask,val,71,RT-J fine-tuned,0.0,0.16666666666666666,0.16666666666666666
+flask,val,71,TF-IDF text match,0.0,0.0,0.16666666666666666
+flask,val,72,RT-J zero-shot,0.0,0.0,0.0
+flask,val,72,RT-J fine-tuned,0.0,0.0,0.0
+flask,val,72,TF-IDF text match,0.0,0.0,0.0
+flask,val,73,RT-J zero-shot,0.0,0.0,0.0
+flask,val,73,RT-J fine-tuned,0.0,0.5,0.5
+flask,val,73,TF-IDF text match,0.0,0.0,0.5
+flask,val,74,RT-J zero-shot,0.0,0.015151515151515152,0.015151515151515152
+flask,val,74,RT-J fine-tuned,0.0,0.030303030303030304,0.045454545454545456
+flask,val,74,TF-IDF text match,0.0,0.015151515151515152,0.045454545454545456
+flask,val,75,RT-J zero-shot,0.14285714285714285,0.2857142857142857,0.42857142857142855
+flask,val,75,RT-J fine-tuned,0.14285714285714285,0.5714285714285714,0.5714285714285714
+flask,val,75,TF-IDF text match,0.14285714285714285,0.42857142857142855,0.5714285714285714
+flask,val,76,RT-J zero-shot,0.0,0.15384615384615385,0.23076923076923078
+flask,val,76,RT-J fine-tuned,0.0,0.23076923076923078,0.23076923076923078
+flask,val,76,TF-IDF text match,0.0,0.07692307692307693,0.23076923076923078
+flask,val,77,RT-J zero-shot,0.0625,0.25,0.25
+flask,val,77,RT-J fine-tuned,0.0625,0.25,0.375
+flask,val,77,TF-IDF text match,0.0625,0.1875,0.25
+flask,val,78,RT-J zero-shot,0.0,0.0,0.0
+flask,val,78,RT-J fine-tuned,0.0,0.0,0.0
+flask,val,78,TF-IDF text match,0.0,0.0,0.0
+flask,test,79,RT-J zero-shot,1.0,1.0,1.0
+flask,test,79,RT-J fine-tuned,0.0,1.0,1.0
+flask,test,79,TF-IDF text match,0.0,0.0,1.0
+flask,test,80,RT-J zero-shot,0.0,0.03571428571428571,0.03571428571428571
+flask,test,80,RT-J fine-tuned,0.0,0.0,0.07142857142857142
+flask,test,80,TF-IDF text match,0.03571428571428571,0.03571428571428571,0.14285714285714285
+flask,test,81,RT-J zero-shot,0.0,0.0,0.5
+flask,test,81,RT-J fine-tuned,0.0,0.0,0.0
+flask,test,81,TF-IDF text match,0.0,0.0,0.0
+flask,test,82,RT-J zero-shot,0.0,0.25,0.25
+flask,test,82,RT-J fine-tuned,0.25,0.5,0.75
+flask,test,82,TF-IDF text match,0.25,0.5,0.75
+flask,test,83,RT-J zero-shot,0.0,0.0,0.0
+flask,test,83,RT-J fine-tuned,0.0,0.0,0.0
+flask,test,83,TF-IDF text match,0.0,0.0,0.0
+flask,test,84,RT-J zero-shot,0.0,0.0,0.0
+flask,test,84,RT-J fine-tuned,0.0,0.5,0.5
+flask,test,84,TF-IDF text match,0.0,0.5,0.5
+flask,test,85,RT-J zero-shot,0.0,0.0,0.0
+flask,test,85,RT-J fine-tuned,0.0,0.0,0.058823529411764705
+flask,test,85,TF-IDF text match,0.0,0.0,0.058823529411764705
+flask,test,86,RT-J zero-shot,0.0,0.0,0.0
+flask,test,86,RT-J fine-tuned,0.0,0.0,0.0
+flask,test,86,TF-IDF text match,0.0,0.0,0.5
+flask,test,87,RT-J zero-shot,0.022727272727272728,0.045454545454545456,0.045454545454545456
+flask,test,87,RT-J fine-tuned,0.0,0.022727272727272728,0.11363636363636363
+flask,test,87,TF-IDF text match,0.0,0.045454545454545456,0.11363636363636363
+jupyter-ai,val,131,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,131,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,val,131,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,132,RT-J zero-shot,0.0,1.0,1.0
+jupyter-ai,val,132,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,val,132,TF-IDF text match,0.0,1.0,1.0
+jupyter-ai,val,133,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,133,RT-J fine-tuned,0.0,0.0,0.3333333333333333
+jupyter-ai,val,133,TF-IDF text match,0.0,0.0,0.3333333333333333
+jupyter-ai,val,134,RT-J zero-shot,0.029411764705882353,0.029411764705882353,0.08823529411764706
+jupyter-ai,val,134,RT-J fine-tuned,0.029411764705882353,0.08823529411764706,0.11764705882352941
+jupyter-ai,val,134,TF-IDF text match,0.0,0.029411764705882353,0.08823529411764706
+jupyter-ai,val,135,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,135,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,val,135,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,136,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,136,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,val,136,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,137,RT-J zero-shot,0.16666666666666666,0.16666666666666666,0.3333333333333333
+jupyter-ai,val,137,RT-J fine-tuned,0.16666666666666666,0.3333333333333333,0.6666666666666666
+jupyter-ai,val,137,TF-IDF text match,0.16666666666666666,0.3333333333333333,0.3333333333333333
+jupyter-ai,val,138,RT-J zero-shot,0.0,0.5,0.5
+jupyter-ai,val,138,RT-J fine-tuned,0.5,0.5,1.0
+jupyter-ai,val,138,TF-IDF text match,0.0,0.5,0.5
+jupyter-ai,val,139,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,139,RT-J fine-tuned,0.5,0.5,0.5
+jupyter-ai,val,139,TF-IDF text match,0.5,0.5,0.5
+jupyter-ai,val,140,RT-J zero-shot,0.0,1.0,1.0
+jupyter-ai,val,140,RT-J fine-tuned,0.0,1.0,1.0
+jupyter-ai,val,140,TF-IDF text match,0.0,0.0,1.0
+jupyter-ai,val,141,RT-J zero-shot,0.0,0.0,0.2
+jupyter-ai,val,141,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,val,141,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,val,142,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,142,RT-J fine-tuned,0.0,0.3333333333333333,0.6666666666666666
+jupyter-ai,val,142,TF-IDF text match,0.0,0.0,0.3333333333333333
+jupyter-ai,val,143,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,143,RT-J fine-tuned,0.0,1.0,1.0
+jupyter-ai,val,143,TF-IDF text match,0.0,1.0,1.0
+jupyter-ai,val,144,RT-J zero-shot,1.0,1.0,1.0
+jupyter-ai,val,144,RT-J fine-tuned,0.0,1.0,1.0
+jupyter-ai,val,144,TF-IDF text match,1.0,1.0,1.0
+jupyter-ai,val,145,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,145,RT-J fine-tuned,0.0,0.2,0.6
+jupyter-ai,val,145,TF-IDF text match,0.0,0.4,0.8
+jupyter-ai,val,146,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,val,146,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,val,146,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,147,RT-J zero-shot,0.16666666666666666,0.16666666666666666,0.5
+jupyter-ai,test,147,RT-J fine-tuned,0.16666666666666666,0.16666666666666666,0.5
+jupyter-ai,test,147,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,148,RT-J zero-shot,0.16666666666666666,0.5,0.5
+jupyter-ai,test,148,RT-J fine-tuned,0.0,0.16666666666666666,0.16666666666666666
+jupyter-ai,test,148,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,149,RT-J zero-shot,0.0,0.024096385542168676,0.060240963855421686
+jupyter-ai,test,149,RT-J fine-tuned,0.0,0.012048192771084338,0.024096385542168676
+jupyter-ai,test,149,TF-IDF text match,0.0,0.012048192771084338,0.012048192771084338
+jupyter-ai,test,150,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,150,RT-J fine-tuned,0.0,0.09523809523809523,0.19047619047619047
+jupyter-ai,test,150,TF-IDF text match,0.0,0.14285714285714285,0.19047619047619047
+jupyter-ai,test,151,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,151,RT-J fine-tuned,0.08333333333333333,0.25,0.25
+jupyter-ai,test,151,TF-IDF text match,0.08333333333333333,0.3333333333333333,0.5
+jupyter-ai,test,152,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,152,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,test,152,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,153,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,153,RT-J fine-tuned,0.0,0.0,0.1111111111111111
+jupyter-ai,test,153,TF-IDF text match,0.0,0.0,0.1111111111111111
+jupyter-ai,test,154,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,154,RT-J fine-tuned,0.0,1.0,1.0
+jupyter-ai,test,154,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,155,RT-J zero-shot,0.25,0.25,0.25
+jupyter-ai,test,155,RT-J fine-tuned,0.25,0.75,0.75
+jupyter-ai,test,155,TF-IDF text match,0.25,0.75,0.75
+jupyter-ai,test,156,RT-J zero-shot,0.2,0.4,0.6
+jupyter-ai,test,156,RT-J fine-tuned,0.2,0.6,0.8
+jupyter-ai,test,156,TF-IDF text match,0.2,0.6,0.6
+jupyter-ai,test,157,RT-J zero-shot,0.0,0.0,0.058823529411764705
+jupyter-ai,test,157,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,test,157,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,158,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,158,RT-J fine-tuned,0.0,1.0,1.0
+jupyter-ai,test,158,TF-IDF text match,0.0,1.0,1.0
+jupyter-ai,test,159,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,159,RT-J fine-tuned,0.0,0.0,0.0
+jupyter-ai,test,159,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,160,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,160,RT-J fine-tuned,0.0,0.05263157894736842,0.05263157894736842
+jupyter-ai,test,160,TF-IDF text match,0.05263157894736842,0.05263157894736842,0.05263157894736842
+jupyter-ai,test,161,RT-J zero-shot,0.047619047619047616,0.047619047619047616,0.14285714285714285
+jupyter-ai,test,161,RT-J fine-tuned,0.0,0.0,0.047619047619047616
+jupyter-ai,test,161,TF-IDF text match,0.0,0.0,0.0
+jupyter-ai,test,162,RT-J zero-shot,0.0,0.5,0.5
+jupyter-ai,test,162,RT-J fine-tuned,0.25,0.25,0.25
+jupyter-ai,test,162,TF-IDF text match,0.0,0.25,0.25
+jupyter-ai,test,163,RT-J zero-shot,0.0,0.0,0.0
+jupyter-ai,test,163,RT-J fine-tuned,0.0,0.0,0.5
+jupyter-ai,test,163,TF-IDF text match,0.0,0.0,0.5
+poetry,val,322,RT-J zero-shot,0.07692307692307693,0.07692307692307693,0.07692307692307693
+poetry,val,322,RT-J fine-tuned,0.07692307692307693,0.15384615384615385,0.23076923076923078
+poetry,val,322,TF-IDF text match,0.07692307692307693,0.15384615384615385,0.15384615384615385
+poetry,val,323,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,323,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,323,TF-IDF text match,0.0,0.0,0.0
+poetry,val,324,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,324,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,324,TF-IDF text match,0.0,0.0,0.0
+poetry,val,325,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,325,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,325,TF-IDF text match,0.0,0.0,0.0
+poetry,val,326,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,326,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,326,TF-IDF text match,0.0,0.0,0.0
+poetry,val,327,RT-J zero-shot,0.0,0.0,1.0
+poetry,val,327,RT-J fine-tuned,1.0,1.0,1.0
+poetry,val,327,TF-IDF text match,0.0,1.0,1.0
+poetry,val,328,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,328,RT-J fine-tuned,0.0,0.0,1.0
+poetry,val,328,TF-IDF text match,0.0,1.0,1.0
+poetry,val,329,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,329,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,329,TF-IDF text match,0.0,0.0,0.0
+poetry,val,330,RT-J zero-shot,0.0,0.5,0.5
+poetry,val,330,RT-J fine-tuned,0.5,0.5,0.5
+poetry,val,330,TF-IDF text match,0.5,0.5,0.5
+poetry,val,331,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,331,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,331,TF-IDF text match,0.0,0.0,0.0
+poetry,val,332,RT-J zero-shot,0.0,0.2,0.4
+poetry,val,332,RT-J fine-tuned,0.2,0.4,0.4
+poetry,val,332,TF-IDF text match,0.2,0.4,0.4
+poetry,val,333,RT-J zero-shot,0.0,1.0,1.0
+poetry,val,333,RT-J fine-tuned,1.0,1.0,1.0
+poetry,val,333,TF-IDF text match,1.0,1.0,1.0
+poetry,val,334,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,334,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,334,TF-IDF text match,0.0,0.0,0.0
+poetry,val,335,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,335,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,335,TF-IDF text match,0.0,0.0,0.0
+poetry,val,336,RT-J zero-shot,0.5,1.0,1.0
+poetry,val,336,RT-J fine-tuned,0.5,0.5,1.0
+poetry,val,336,TF-IDF text match,0.5,1.0,1.0
+poetry,val,337,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,337,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,337,TF-IDF text match,0.0,0.0,0.0
+poetry,val,338,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,338,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,338,TF-IDF text match,0.0,0.0,0.0
+poetry,val,339,RT-J zero-shot,0.0,0.0,1.0
+poetry,val,339,RT-J fine-tuned,0.0,0.0,1.0
+poetry,val,339,TF-IDF text match,0.0,0.0,1.0
+poetry,val,340,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,340,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,340,TF-IDF text match,0.0,0.0,0.0
+poetry,val,341,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,341,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,341,TF-IDF text match,0.0,0.0,0.0
+poetry,val,342,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,342,RT-J fine-tuned,0.0,1.0,1.0
+poetry,val,342,TF-IDF text match,0.0,0.0,1.0
+poetry,val,343,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,343,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,343,TF-IDF text match,0.0,0.0,0.0
+poetry,val,344,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,344,RT-J fine-tuned,0.0,0.0,1.0
+poetry,val,344,TF-IDF text match,0.0,0.0,0.0
+poetry,val,345,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,345,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,345,TF-IDF text match,0.0,0.0,0.0
+poetry,val,346,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,346,RT-J fine-tuned,0.0,0.5,0.5
+poetry,val,346,TF-IDF text match,0.0,0.0,1.0
+poetry,val,347,RT-J zero-shot,0.0,0.0,1.0
+poetry,val,347,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,347,TF-IDF text match,0.0,0.0,0.0
+poetry,val,348,RT-J zero-shot,0.0,0.125,0.25
+poetry,val,348,RT-J fine-tuned,0.125,0.375,0.375
+poetry,val,348,TF-IDF text match,0.0,0.25,0.375
+poetry,val,349,RT-J zero-shot,0.0,0.5,0.5
+poetry,val,349,RT-J fine-tuned,0.0,0.5,0.5
+poetry,val,349,TF-IDF text match,0.0,0.5,0.5
+poetry,val,350,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,350,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,350,TF-IDF text match,0.0,0.0,0.0
+poetry,val,351,RT-J zero-shot,0.0,0.0,1.0
+poetry,val,351,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,351,TF-IDF text match,0.0,1.0,1.0
+poetry,val,352,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,352,RT-J fine-tuned,0.0,0.0,1.0
+poetry,val,352,TF-IDF text match,0.0,1.0,1.0
+poetry,val,353,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,353,RT-J fine-tuned,0.07692307692307693,0.15384615384615385,0.15384615384615385
+poetry,val,353,TF-IDF text match,0.07692307692307693,0.07692307692307693,0.07692307692307693
+poetry,val,354,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,354,RT-J fine-tuned,0.3333333333333333,0.6666666666666666,0.6666666666666666
+poetry,val,354,TF-IDF text match,0.0,0.3333333333333333,0.3333333333333333
+poetry,val,355,RT-J zero-shot,0.0,0.0,0.05
+poetry,val,355,RT-J fine-tuned,0.0,0.05,0.05
+poetry,val,355,TF-IDF text match,0.0,0.0,0.05
+poetry,val,356,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,356,RT-J fine-tuned,0.0,0.0,1.0
+poetry,val,356,TF-IDF text match,0.0,0.0,0.0
+poetry,val,357,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,357,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,357,TF-IDF text match,0.0,0.0,0.0
+poetry,val,358,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,358,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,358,TF-IDF text match,0.0,0.0,0.0
+poetry,val,359,RT-J zero-shot,0.0,0.2,0.2
+poetry,val,359,RT-J fine-tuned,0.0,0.2,0.2
+poetry,val,359,TF-IDF text match,0.0,0.0,0.2
+poetry,val,360,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,360,RT-J fine-tuned,0.0,0.0,0.0
+poetry,val,360,TF-IDF text match,0.0,0.0,0.0
+poetry,val,361,RT-J zero-shot,0.0,0.0,0.0
+poetry,val,361,RT-J fine-tuned,0.0,0.0,0.125
+poetry,val,361,TF-IDF text match,0.0,0.0,0.125
+poetry,test,362,RT-J zero-shot,0.0,0.0,0.07692307692307693
+poetry,test,362,RT-J fine-tuned,0.07692307692307693,0.07692307692307693,0.15384615384615385
+poetry,test,362,TF-IDF text match,0.0,0.15384615384615385,0.15384615384615385
+poetry,test,363,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,363,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,363,TF-IDF text match,0.0,0.0,0.0
+poetry,test,364,RT-J zero-shot,0.0,1.0,1.0
+poetry,test,364,RT-J fine-tuned,0.0,0.0,1.0
+poetry,test,364,TF-IDF text match,0.0,1.0,1.0
+poetry,test,365,RT-J zero-shot,0.0,0.5,0.5
+poetry,test,365,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,365,TF-IDF text match,0.0,0.0,0.0
+poetry,test,366,RT-J zero-shot,0.0,1.0,1.0
+poetry,test,366,RT-J fine-tuned,0.0,1.0,1.0
+poetry,test,366,TF-IDF text match,1.0,1.0,1.0
+poetry,test,367,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,367,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,367,TF-IDF text match,0.0,0.0,0.0
+poetry,test,368,RT-J zero-shot,1.0,1.0,1.0
+poetry,test,368,RT-J fine-tuned,1.0,1.0,1.0
+poetry,test,368,TF-IDF text match,0.0,1.0,1.0
+poetry,test,369,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,369,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,369,TF-IDF text match,0.0,0.0,0.0
+poetry,test,370,RT-J zero-shot,0.3333333333333333,0.6666666666666666,0.6666666666666666
+poetry,test,370,RT-J fine-tuned,0.3333333333333333,0.6666666666666666,0.6666666666666666
+poetry,test,370,TF-IDF text match,0.3333333333333333,0.6666666666666666,0.6666666666666666
+poetry,test,371,RT-J zero-shot,1.0,1.0,1.0
+poetry,test,371,RT-J fine-tuned,0.0,1.0,1.0
+poetry,test,371,TF-IDF text match,1.0,1.0,1.0
+poetry,test,372,RT-J zero-shot,0.038461538461538464,0.038461538461538464,0.038461538461538464
+poetry,test,372,RT-J fine-tuned,0.0,0.038461538461538464,0.038461538461538464
+poetry,test,372,TF-IDF text match,0.0,0.038461538461538464,0.07692307692307693
+poetry,test,373,RT-J zero-shot,0.25,0.25,0.25
+poetry,test,373,RT-J fine-tuned,0.25,0.5,0.5
+poetry,test,373,TF-IDF text match,0.25,0.5,0.5
+poetry,test,374,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,374,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,374,TF-IDF text match,0.0,0.0,0.0
+poetry,test,375,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,375,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,375,TF-IDF text match,0.0,0.0,0.0
+poetry,test,376,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,376,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,376,TF-IDF text match,0.0,0.0,0.0
+poetry,test,377,RT-J zero-shot,0.0,0.25,0.25
+poetry,test,377,RT-J fine-tuned,0.0,0.25,0.25
+poetry,test,377,TF-IDF text match,0.25,0.25,0.25
+poetry,test,378,RT-J zero-shot,0.1,0.1,0.3
+poetry,test,378,RT-J fine-tuned,0.0,0.1,0.2
+poetry,test,378,TF-IDF text match,0.1,0.2,0.4
+poetry,test,379,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,379,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,379,TF-IDF text match,0.0,0.0,0.0
+poetry,test,380,RT-J zero-shot,0.0,0.0,0.5
+poetry,test,380,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,380,TF-IDF text match,0.0,0.0,0.5
+poetry,test,381,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,381,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,381,TF-IDF text match,0.0,0.0,0.5
+poetry,test,382,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,382,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,382,TF-IDF text match,0.0,0.0,0.0
+poetry,test,383,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,383,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,383,TF-IDF text match,0.0,0.0,0.0
+poetry,test,384,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,384,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,384,TF-IDF text match,0.0,0.0,0.0
+poetry,test,385,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,385,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,385,TF-IDF text match,0.0,0.0,0.0
+poetry,test,386,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,386,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,386,TF-IDF text match,0.0,0.0,1.0
+poetry,test,387,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,387,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,387,TF-IDF text match,0.0,0.0,0.0
+poetry,test,388,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,388,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,388,TF-IDF text match,0.0,0.0,0.05555555555555555
+poetry,test,389,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,389,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,389,TF-IDF text match,0.0,0.0,0.0
+poetry,test,390,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,390,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,390,TF-IDF text match,0.0,0.0,0.0
+poetry,test,391,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,391,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,391,TF-IDF text match,0.0,0.0,0.0
+poetry,test,392,RT-J zero-shot,0.2,0.4,0.4
+poetry,test,392,RT-J fine-tuned,0.2,0.4,0.6
+poetry,test,392,TF-IDF text match,0.2,0.4,0.6
+poetry,test,393,RT-J zero-shot,0.0,1.0,1.0
+poetry,test,393,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,393,TF-IDF text match,0.0,0.0,1.0
+poetry,test,394,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,394,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,394,TF-IDF text match,0.0,0.0,0.0
+poetry,test,395,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,395,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,395,TF-IDF text match,0.0,0.0,0.0
+poetry,test,396,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,396,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,396,TF-IDF text match,0.0,0.0,0.0
+poetry,test,397,RT-J zero-shot,0.0,0.5,0.5
+poetry,test,397,RT-J fine-tuned,0.0,0.5,0.5
+poetry,test,397,TF-IDF text match,0.0,0.5,0.5
+poetry,test,398,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,398,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,398,TF-IDF text match,0.0,0.0,0.0
+poetry,test,399,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,399,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,399,TF-IDF text match,0.0,0.0,0.3333333333333333
+poetry,test,400,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,400,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,400,TF-IDF text match,0.0,0.0,0.0
+poetry,test,401,RT-J zero-shot,0.25,0.25,0.5
+poetry,test,401,RT-J fine-tuned,0.25,0.25,0.25
+poetry,test,401,TF-IDF text match,0.25,0.25,0.25
+poetry,test,402,RT-J zero-shot,0.0,0.0,0.0
+poetry,test,402,RT-J fine-tuned,0.0,0.0,0.0
+poetry,test,402,TF-IDF text match,0.0,0.0,0.0
+twine,val,67,RT-J zero-shot,0.0,0.0,0.25
+twine,val,67,RT-J fine-tuned,0.25,0.25,0.5
+twine,val,67,TF-IDF text match,0.0,0.5,0.5
+twine,val,68,RT-J zero-shot,0.0,0.0,1.0
+twine,val,68,RT-J fine-tuned,1.0,1.0,1.0
+twine,val,68,TF-IDF text match,0.0,1.0,1.0
+twine,val,69,RT-J zero-shot,0.0,0.6666666666666666,1.0
+twine,val,69,RT-J fine-tuned,0.3333333333333333,0.6666666666666666,0.6666666666666666
+twine,val,69,TF-IDF text match,0.3333333333333333,0.6666666666666666,0.6666666666666666
+twine,val,70,RT-J zero-shot,0.0,0.0,0.5
+twine,val,70,RT-J fine-tuned,0.0,0.5,0.5
+twine,val,70,TF-IDF text match,0.0,0.5,0.5
+twine,val,71,RT-J zero-shot,0.0,0.0,0.0
+twine,val,71,RT-J fine-tuned,1.0,1.0,1.0
+twine,val,71,TF-IDF text match,1.0,1.0,1.0
+twine,val,72,RT-J zero-shot,0.0,0.0,0.0
+twine,val,72,RT-J fine-tuned,0.0,0.0,0.5
+twine,val,72,TF-IDF text match,0.0,0.0,0.5
+twine,val,73,RT-J zero-shot,0.0,1.0,1.0
+twine,val,73,RT-J fine-tuned,0.0,1.0,1.0
+twine,val,73,TF-IDF text match,0.0,1.0,1.0
+twine,val,74,RT-J zero-shot,0.0,0.0,0.0
+twine,val,74,RT-J fine-tuned,0.0,1.0,1.0
+twine,val,74,TF-IDF text match,0.0,1.0,1.0
+twine,val,75,RT-J zero-shot,0.0,0.0,0.0
+twine,val,75,RT-J fine-tuned,0.0,0.0,1.0
+twine,val,75,TF-IDF text match,0.0,1.0,1.0
+twine,val,76,RT-J zero-shot,0.0,0.0,0.0
+twine,val,76,RT-J fine-tuned,0.0,0.0,1.0
+twine,val,76,TF-IDF text match,0.0,0.0,1.0
+twine,test,77,RT-J zero-shot,0.0,0.0,0.0
+twine,test,77,RT-J fine-tuned,0.0,0.0,0.0
+twine,test,77,TF-IDF text match,0.0,0.0,0.0
+twine,test,78,RT-J zero-shot,0.0,0.0,0.0
+twine,test,78,RT-J fine-tuned,0.0,0.0,0.0
+twine,test,78,TF-IDF text match,0.0,0.0,1.0
+twine,test,79,RT-J zero-shot,0.0,0.0,0.25
+twine,test,79,RT-J fine-tuned,0.25,0.25,0.5
+twine,test,79,TF-IDF text match,0.0,0.5,0.5
+twine,test,80,RT-J zero-shot,0.0,0.0,0.16666666666666666
+twine,test,80,RT-J fine-tuned,0.16666666666666666,0.16666666666666666,0.3333333333333333
+twine,test,80,TF-IDF text match,0.16666666666666666,0.16666666666666666,0.16666666666666666
+twine,test,81,RT-J zero-shot,0.0,0.0,0.0
+twine,test,81,RT-J fine-tuned,0.0,1.0,1.0
+twine,test,81,TF-IDF text match,0.0,1.0,1.0
+twine,test,82,RT-J zero-shot,0.0,1.0,1.0
+twine,test,82,RT-J fine-tuned,0.0,1.0,1.0
+twine,test,82,TF-IDF text match,1.0,1.0,1.0
+twine,test,83,RT-J zero-shot,0.0,0.0,1.0
+twine,test,83,RT-J fine-tuned,0.0,0.0,1.0
+twine,test,83,TF-IDF text match,0.0,0.0,1.0
+twine,test,84,RT-J zero-shot,0.0,0.0,0.0
+twine,test,84,RT-J fine-tuned,0.0,0.375,0.375
+twine,test,84,TF-IDF text match,0.125,0.375,0.375
+twine,test,85,RT-J zero-shot,0.0,0.2222222222222222,0.4444444444444444
+twine,test,85,RT-J fine-tuned,0.0,0.1111111111111111,0.2222222222222222
+twine,test,85,TF-IDF text match,0.0,0.0,0.3333333333333333
