@@ -62,12 +62,14 @@ nbstripout --install --attributes .gitattributes   # one-time git setup: strips 
 **Rebuilding it** (after any change to notebook 01, on `main`):
 ```bash
 cd notebooks
-for r in twine jupyter-ai dynaconf attrs; do
+for r in twine jupyter-ai dynaconf attrs; do   # any GREPO repos; add more names here
   GREPO_REPO=$r jupyter nbconvert --to notebook --execute 01_grepo_pipeline.ipynb --output /tmp/01_$r.ipynb
 done
 jupyter nbconvert --to notebook --execute 03_amie_rules.ipynb --output-dir runs   # rules for all repos at once
 cd ../data && rm -f grepo_relbench.zip && zip -rq grepo_relbench.zip relbench/
 ```
+Notebook 03 uses every `grepo-<repo>/` folder in `data/relbench/`, so that folder must hold exactly the repos you want in the zip: delete the folder of any repo you are leaving out. It checks that the training issues it mines rules from are the ones notebook 04 trains on. When the set of repos changes, also change the `grepo4` label in notebook 04's `RUN_ID`, or it resumes checkpoints trained on the old set.
+If notebook 01's download fails with `CERTIFICATE_VERIFY_FAILED` (python.org Python on macOS), run `export SSL_CERT_FILE=$(python -c "import certifi; print(certifi.where())")` first.
 Notebook 03 must run after notebook 01 on **every** repo, since it mines pooled over them and writes `rules` / `rule_links` into each export; rerunning 01 on a repo drops its rule tables until 03 runs again. Each export's `provenance.json` records the commit of each step (and AMIE's exact command lines). When running from a copy that is not a git checkout, set `GIT_COMMIT=<hash>` so provenance stays traceable. Name archived zips `grepo_relbench_<date>_<commit>.zip`.
 Then replace the file in the Drive folder, keeping the same name, and post in the team chat which commit it was built from.
 
