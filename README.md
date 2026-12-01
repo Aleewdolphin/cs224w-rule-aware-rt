@@ -6,14 +6,15 @@ CS224W project by Abraham Alappat, Owen Jung and Annie Lee. Given a GitHub issue
 
 | path | what |
 |---|---|
-| `rule_aware_rt/` | **The single source of Recall@K and reporting helpers (`metrics.py`) and of every training loss (`losses.py`)**, see below. |
+| `rule_aware_rt/` | **The single source of Recall@K and reporting helpers (`metrics.py`) and of every training loss (`losses.py`)**, see below; `issue_training.py` is the training loop on whole issues (notebook 06). |
 | `tests/` | Unit tests (`pytest`): the metrics, brute-force checks of both losses against the semantic-loss paper's Definition 1, the rule-table glue, and a check that the Colab notebooks embed the current package. |
-| `scripts/sync_colab_package.py` | Copies `rule_aware_rt/` into one generated cell of each Colab notebook (02 and 04). Rerun it after changing the package. |
+| `scripts/sync_colab_package.py` | Copies `rule_aware_rt/` into one generated cell of each Colab notebook (02, 04 and 06). Rerun it after changing the package. |
 | `notebooks/01_grepo_pipeline.ipynb` | Data pipeline on one GREPO repository (CPU, about a minute): download, decode the code graph, build issues and labels with a time split, TF-IDF and graph baselines (Recall@K), the shortlist, and export as a RelBench database. Set `GREPO_REPO=<repo>` to run another repository. |
 | `notebooks/runs/` | The pipeline run on twine, jupyter-ai, dynaconf and attrs. |
 | `notebooks/03_amie_rules.ipynb` | AMIE 4.0.0 rule mining on the training fixes of all exported repositories (pooled and per repo), the `rules` and `rule_links` tables written back into each RelBench export, the confidence threshold tuned on validation with a rule-propagation baseline, and shortlist coverage with rule neighbours. Needs Java and the AMIE jar (see CONTRIBUTING.md). |
 | `notebooks/02_rt_colab.ipynb` | Colab, L4 or A100 GPU: RT's quickstart, then zero-shot RT-J on the four repositories with Recall@K. Needs `grepo_relbench.zip` from the team Google Drive folder (see CONTRIBUTING.md). |
 | `notebooks/04_rt_finetune.ipynb` | Colab, A100 or L4 GPU: fine-tunes RT-J on the four repositories' training issues and scores Recall@K against zero-shot RT-J and TF-IDF. `VARIANT = "plain"` uses `grepo_relbench_plain.zip` (notebook 01 only, the plain RT baseline); `"rules"` uses `grepo_relbench.zip` (with notebook 03's rule tables). Built by `scripts/build_04_finetune.py`; edit the script, not the notebook. |
+| `notebooks/06_rt_issue_train.ipynb` | Colab, A100 or L4 GPU: fine-tunes RT-J with the training step that scores whole issues (`rule_aware_rt/issue_training.py`), which every loss except plain BCE needs. Set `VARIANT` (export) and `LOSS` (`PLAIN_RT`, `RT_NO_RULES`, `RT_WITH_RULES`); selects the checkpoint by validation Recall@10, resumes from Drive, and saves Recall@K per issue plus every candidate's score. Built by `scripts/build_06_issue_train.py`; edit the script, not the notebook. |
 | `notes/milestone_annie_draft.md` | Draft of the model and RT sections of the milestone. |
 | `results/`, `figures/` | Baseline results and plots; `results/amie/` holds the mined rule lists, `results/amie_*.csv` and `results/rule_*.csv` the rule counts, rule propagation and coverage. |
 | `notes/semantic_loss_design.md` | How the semantic losses adapt the paper, how the rule tables feed the rule loss, and open decisions. |
@@ -32,7 +33,7 @@ Team decision (Nov 10): **the only baseline is fine-tuned RT without rules** (no
 | + rule tables | `"rules"` | `PLAIN_RT` | ablation: rule tables only |
 | + rule tables + consistency loss (+ rule attention) | `"rules"` | `RT_WITH_RULES` | full model |
 
-Every run reranks the same shortlist and is scored with `rule_aware_rt.metrics`. The two `PLAIN_RT` rows run in notebook 04 today. The semantic-loss rows need a training step that scores whole issues together, which RT's own training loop does not do yet.
+Every run reranks the same shortlist and is scored with `rule_aware_rt.metrics`. The two `PLAIN_RT` rows run in notebook 04 today with RT's own training loop, which samples candidates one at a time. The semantic-loss rows need a training step that scores whole issues together: notebook 06 (`rule_aware_rt/issue_training.py`) runs all four rows that way, retraining the baseline in the same loop so the rows differ only in the loss and the export.
 
 ## Recall@K and the training losses: one source
 
@@ -41,7 +42,7 @@ Every notebook, script and model computes Recall@K and its training loss through
 | function | use it for |
 |---|---|
 | `recall_at_k`, `recall_at_ks` | a full ranking of function ids against the gold set (notebook 01) |
-| `recall_at_k_from_labels`, `recall_at_ks_from_labels` | a scored shortlist with 0/1 labels, such as RT on `candidate-changed` (notebooks 02 and 04). Pass `n_gold` so changed functions the shortlist missed still count, and `text_rank` as `tiebreak` |
+| `recall_at_k_from_labels`, `recall_at_ks_from_labels` | a scored shortlist with 0/1 labels, such as RT on `candidate-changed` (notebooks 02, 04 and 06). Pass `n_gold` so changed functions the shortlist missed still count, and `text_rank` as `tiebreak` |
 | `batched_recall_at_k` | quick torch monitoring during training; report final numbers with the NumPy functions, which break ties deterministically |
 | `rank_by_score`, `random_recall_at_k` | deterministic ranking (ties by id), and the random-ranking expectation |
 | `ceiling_recall_at_k` | the best Recall@K a perfect reranker of the shortlist can reach; report it next to every RT number |
@@ -85,7 +86,7 @@ cfg = RT_WITH_RULES.replace(task_loss="bce+listwise", rule_weight=0.05, rule_exc
 **Where the code comes from in each place**
 
 - Notebook 01 and local scripts import it from the project root (or `pip install -e .`).
-- Colab notebooks 02 and 04 cannot install our private repository, so each carries a generated copy of the package in one cell near the top. After changing anything in `rule_aware_rt/`, run `python scripts/sync_colab_package.py` and commit the updated notebooks; `pytest` fails until you do.
+- Colab notebooks 02, 04 and 06 cannot install our private repository, so each carries a generated copy of the package in one cell near the top. After changing anything in `rule_aware_rt/`, run `python scripts/sync_colab_package.py` and commit the updated notebooks; `pytest` fails until you do.
 
 ## Run locally
 

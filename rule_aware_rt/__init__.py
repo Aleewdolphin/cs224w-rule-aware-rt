@@ -17,9 +17,12 @@ experiment (notebook 04's VARIANT in brackets):
     + consistency loss       ("rules")  ->  losses.RT_WITH_RULES   count + rule loss; reads notebook 03's
                                                                    tables via losses.rule_links_by_issue
 
+Training on whole issues (every loss above except plain BCE needs it): rule_aware_rt/issue_training.py,
+run by notebook 06. Import it as a module: `from rule_aware_rt import issue_training`.
+
 Where the code comes from:
     * Locally: notebooks add the project root to `sys.path`; scripts can `pip install -e .`.
-    * In Colab: notebooks 02 and 04 carry a generated copy of this package in one cell, written by
+    * In Colab: notebooks 02, 04 and 06 carry a generated copy of this package in one cell, written by
       `scripts/sync_colab_package.py`. After changing anything here, rerun that script;
       `tests/test_colab_sync.py` fails until the notebooks are in sync.
 """
