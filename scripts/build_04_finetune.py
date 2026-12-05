@@ -249,7 +249,7 @@ Same as `02_rt_colab.ipynb`: RT's on-disk format plus `all-MiniLM-L12-v2` embedd
 """)
 
 PREPROCESS = r"""
-PRE = "/content/rt_pre"
+PRE = f"/content/rt_pre_{DATASET}_{VARIANT}"  # the local disk survives a session restart, so another build's leftovers must not be reused
 for r in REPOS:
     if (Path(PRE) / f"grepo-{r}" / "meta.json").exists():
         print("already preprocessed:", r); continue
@@ -284,6 +284,17 @@ RUN_ID = f"rt-j-{VARIANT}-grepo{len(REPOS)}-ctx{CTX}-steps{TOTAL_STEPS}"  # a ne
 TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]
 print(f"{TRAIN_ROWS:,} training candidates, batch 256, {TRAIN_ROWS / 256:.0f} steps per pass; "
       f"{TOTAL_STEPS} steps is {TOTAL_STEPS * 256 / TRAIN_ROWS:.1f} passes. {TOKENS_PER_GPU // CTX} rows per micro-batch.")
+
+import os, shutil
+_os_link = os.link
+
+def _link_or_copy(src, dst, **kwargs):
+    try:
+        _os_link(src, dst, **kwargs)
+    except PermissionError:  # Google Drive's Colab mount does not allow hard links, which rt.train uses to publish checkpoints
+        shutil.copy2(src, dst)
+
+os.link = _link_or_copy
 
 t0 = time.time()
 train(
@@ -407,7 +418,7 @@ code(legacy(TABLES))
 
 # ---- experiment mode: the loop over the experiment's runs, built from the fragments above -------------------------
 PRE_LINE, _, PREPROCESS_BODY = PREPROCESS.strip().partition("\n")
-assert PRE_LINE == 'PRE = "/content/rt_pre"'
+assert PRE_LINE.startswith('PRE = f"/content/rt_pre_{DATASET}_{VARIANT}"')   # the legacy folder; experiment mode names its own below
 _settings, _tasks, _rest = TRAIN.strip().partition("TASKS = [")
 TRAIN_BODY = _tasks + _rest
 _load, _defs, _rest = SCORE.strip().partition("def make_evaluator")

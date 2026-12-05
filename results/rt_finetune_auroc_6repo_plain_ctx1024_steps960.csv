@@ -1,0 +1,25 @@
+repo,split,method,AUROC,best_step,train_minutes
+attrs,val,RT-J zero-shot,0.6092013218316811,440,36
+attrs,val,RT-J fine-tuned,0.7904381786189434,440,36
+attrs,test,RT-J zero-shot,0.6491283202394315,440,36
+attrs,test,RT-J fine-tuned,0.7980433969322859,440,36
+dynaconf,val,RT-J zero-shot,0.6666666666666666,440,36
+dynaconf,val,RT-J fine-tuned,0.8194223676692121,440,36
+dynaconf,test,RT-J zero-shot,0.5796112666776478,440,36
+dynaconf,test,RT-J fine-tuned,0.7216372920441444,440,36
+flask,val,RT-J zero-shot,0.5545420974889217,440,36
+flask,val,RT-J fine-tuned,0.6630723781388478,440,36
+flask,test,RT-J zero-shot,0.5537273791302783,440,36
+flask,test,RT-J fine-tuned,0.6788399207706851,440,36
+jupyter-ai,val,RT-J zero-shot,0.5131332082551595,440,36
+jupyter-ai,val,RT-J fine-tuned,0.8006087988666386,440,36
+jupyter-ai,test,RT-J zero-shot,0.6184464395966249,440,36
+jupyter-ai,test,RT-J fine-tuned,0.6178225972422309,440,36
+poetry,val,RT-J zero-shot,0.6318887007347784,440,36
+poetry,val,RT-J fine-tuned,0.7662441751641461,440,36
+poetry,test,RT-J zero-shot,0.6585443166030457,440,36
+poetry,test,RT-J fine-tuned,0.7234132417011749,440,36
+twine,val,RT-J zero-shot,0.7261346348884381,440,36
+twine,val,RT-J fine-tuned,0.8239097363083164,440,36
+twine,test,RT-J zero-shot,0.6596847175594803,440,36
+twine,test,RT-J fine-tuned,0.7988067435410889,440,36
