@@ -59,3 +59,47 @@ def test_old_cells_of_notebook_04_run_only_the_old_way():
         assert len(cells) == 1 and cells[0].startswith("if EXPERIMENT is None:\n"), marker
     first = next(s for s in code if s.startswith("EXPERIMENT = "))
     assert first.splitlines()[0].startswith("EXPERIMENT = None"), "the default must stay the old way"
+
+
+def test_notebook_04_experiment_loop_publishes_checkpoints_on_drive_in_every_run(tmp_path, monkeypatch):
+    """Google Drive in Colab refuses hard links, which rt.train uses to publish a checkpoint. The training text swaps
+    os.link for a copy; the experiment loop runs that text once per run, so it must put os.link back after each run
+    (a second swap on top of the first calls itself forever)."""
+    import ast
+    import os
+    import textwrap
+
+    cell = next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
+                if kind == "code" and src.startswith("if EXPERIMENT is not None:") and "train(" in src)
+
+    # where the pieces sit in the loop: the swap is inside the per-run try, before train(); the try's finally undoes it
+    loop = next(n for n in ast.walk(ast.parse(cell)) if isinstance(n, ast.While))
+    at = next(i for i, n in enumerate(loop.body) if isinstance(n, ast.Try))
+    keep, attempt = loop.body[at - 1], loop.body[at]
+    assert ast.unparse(keep) == "REAL_LINK = os.link"
+    assert [ast.unparse(n) for n in attempt.finalbody] == ["os.link = REAL_LINK"]
+    inside = [n.lineno for n in ast.walk(attempt) if isinstance(n, ast.Assign) and ast.unparse(n) == "os.link = _link_or_copy"]
+    train_calls = [n.lineno for n in ast.walk(attempt) if isinstance(n, ast.Call) and ast.unparse(n.func) == "train"]
+    assert len(inside) == 1 and len(train_calls) == 1 and inside[0] < train_calls[0]
+
+    # the swap's own lines, run twice as the loop does, on a file system that refuses hard links
+    lines = cell.splitlines()
+    first = next(i for i, line in enumerate(lines) if line.strip() == "import os, shutil")
+    last = next(i for i, line in enumerate(lines) if line.strip() == "os.link = _link_or_copy")
+    swap = textwrap.dedent("\n".join(lines[first:last + 1]))
+
+    def drive_link(src, dst, **kwargs):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(os, "link", drive_link)
+    (tmp_path / "latest.tmp").write_text("weights")
+    scope = {"os": os}
+    for run in (1, 2):
+        exec(ast.unparse(keep), scope)
+        try:
+            exec(swap, scope)
+            os.link(tmp_path / "latest.tmp", tmp_path / f"latest_{run}.safetensors")   # what rt.train does
+        finally:
+            exec("\n".join(ast.unparse(n) for n in attempt.finalbody), scope)
+        assert (tmp_path / f"latest_{run}.safetensors").read_text() == "weights"
+        assert os.link is drive_link

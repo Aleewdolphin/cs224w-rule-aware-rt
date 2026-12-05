@@ -468,6 +468,7 @@ if EXPERIMENT is not None:
         RECORD = runs.start_run(DRIVE, EXP, RUN, GIT, DS, INFO["view"], repos=REPOS,
                                 gpu=None if STUB else torch.cuda.get_device_name(0))
         runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
+        REAL_LINK = os.link   # the train fragment swaps os.link for a copy on Drive; put back after every run (see finally)
         try:
             TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS = 0.0, None, None
             t_score = time.time()
@@ -514,6 +515,8 @@ __SCORE_DEFS__
         except BaseException as err:   # also a manual interrupt: the run stays on the to-do list
             runs.fail_run(DRIVE, RECORD, f"{type(err).__name__}: {err}", log="\n".join(LOG) + "\n")
             raise
+        finally:
+            os.link = REAL_LINK   # else the next run's fragment would wrap its own wrapper and recurse forever
         STATE = runs.todo(EXP, GIT, DRIVE, SHARD, claim=CLAIM)
         print(STATE["line"])
 """.replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN__", inside(EXP_TRAIN, 4))
