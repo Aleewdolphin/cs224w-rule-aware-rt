@@ -1,0 +1,16 @@
+template,shape,description,std_confidence,support,head_coverage,amie_std_confidence
+overrides^-1 & sameFile,parallel,"If the fix changes g, and g overrides f, and f and g are in the same file, it also changes f.",0.9261083743842364,188,0.038810900082576386,0.926108
+overrides & sameFile,parallel,"If the fix changes g, and f overrides g, and f and g are in the same file, it also changes f.",0.7905027932960894,283,0.05842279108175062,0.790503
+overrides . overrides,chain,"If the fix changes g, and f overrides h, and h overrides g, it also changes f.",0.6097560975609756,50,0.01032204789430223,0.609756
+overrides^-1,one link,"If the fix changes g, and g overrides f, it also changes f.",0.5103926096997691,221,0.045623451692815856,0.510393
+overrides,one link,"If the fix changes g, and f overrides g, it also changes f.",0.5051244509516838,345,0.07122213047068539,0.505124
+calls & sameFile,parallel,"If the fix changes g, and f calls g, and f and g are in the same file, it also changes f.",0.37232845894263217,331,0.06833195706028077,0.372328
+overrides . overrides^-1,chain,"If the fix changes g, and f overrides h, and g overrides h, it also changes f.",0.3178191489361702,239,0.04933938893476466,0.520561
+calls & cochange,parallel,"If the fix changes g, and f calls g, and f and g changed together in an earlier commit, it also changes f.",0.29497907949790797,141,0.029108175061932286,0.294979
+calls,one link,"If the fix changes g, and f calls g, it also changes f.",0.2473771397018222,448,0.09248554913294797,0.247377
+calls^-1 & sameFile,parallel,"If the fix changes g, and g calls f, and f and g are in the same file, it also changes f.",0.20857325655790146,326,0.06729975227085054,0.208573
+calls . calls,chain,"If the fix changes g, and f calls h, and h calls g, it also changes f.",0.18901960784313726,241,0.049752270850536746,0.204003
+calls^-1 & cochange,parallel,"If the fix changes g, and g calls f, and f and g changed together in an earlier commit, it also changes f.",0.1725,138,0.028488852188274155,0.1725
+calls^-1,one link,"If the fix changes g, and g calls f, it also changes f.",0.14137291280148423,381,0.078654004954583,0.141373
+cochange & sameClass,parallel,"If the fix changes g, and f and g changed together in an earlier commit, and f and g are methods of the same class, it also changes f.",0.1363110391113168,589,0.12159372419488026,0.136311
+sameClass . overrides,chain,"If the fix changes g, and f and h are methods of the same class, and h overrides g, it also changes f.",0.13288590604026845,297,0.061312964492155245,0.132886

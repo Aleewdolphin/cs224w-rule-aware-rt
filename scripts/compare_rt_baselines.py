@@ -14,7 +14,12 @@ Writes:
   results/recall_loss_by_cause.csv    Recall@10 lost to the K = 10 cap, to the shortlist and to ranking
 
 Usage (from the repo root): python scripts/compare_rt_baselines.py [path/to/data/relbench]
+
+DATASET=6repo compares the six-repo runs instead (adds flask and poetry): it reads notebook 04's
+results/rt_finetune_6repo_{plain,rules}_ctx1024_steps960.csv and notebook 03's results/6repo/rule_propagation_per_issue.csv,
+and writes its four CSVs to results/6repo/.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -24,9 +29,14 @@ from scipy.stats import wilcoxon
 
 RESULTS = Path("results")
 RELBENCH = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data/relbench")
-REPOS = ["twine", "jupyter-ai", "dynaconf", "attrs"]
+DATASET = os.environ.get("DATASET", "4repo")
+assert DATASET in ("4repo", "6repo"), DATASET
+OUT = RESULTS if DATASET == "4repo" else RESULTS / DATASET
+OUT.mkdir(exist_ok=True)
+REPOS = ["twine", "jupyter-ai", "dynaconf", "attrs"] + (["flask", "poetry"] if DATASET == "6repo" else [])
 K = ["R@1", "R@5", "R@10"]
-RT_RUN = "ctx1024_steps480"
+RT_RUN = "ctx1024_steps480" if DATASET == "4repo" else "ctx1024_steps960"
+RT_PREFIX = "" if DATASET == "4repo" else f"{DATASET}_"
 SEED, BOOT = 0, 10_000
 
 TFIDF, SMOOTH, RULEPROP = "TF-IDF text match", "TF-IDF + graph smoothing", "rule propagation"
@@ -43,11 +53,11 @@ for r in REPOS:
     p = p[p.method.isin(["random", TFIDF, SMOOTH])].merge(gold, on=["repo", "issue_key", "split", "n_gold"])
     parts.append(p)
     shortlist.append(p[p.method == TFIDF][["repo", "issue_id", "split", "n_gold", "cov_shortlist"]])
-rp = pd.read_csv(RESULTS / "rule_propagation_per_issue.csv").merge(gold, on=["repo", "issue_id", "split"])
+rp = pd.read_csv(OUT / "rule_propagation_per_issue.csv").merge(gold, on=["repo", "issue_id", "split"])
 parts.append(rp.assign(method=RULEPROP))
 rt_tfidf = {}
 for variant in ["plain", "rules"]:
-    d = pd.read_csv(RESULTS / f"rt_finetune_{variant}_{RT_RUN}.csv").merge(gold, on=["repo", "issue_id", "split"])
+    d = pd.read_csv(RESULTS / f"rt_finetune_{RT_PREFIX}{variant}_{RT_RUN}.csv").merge(gold, on=["repo", "issue_id", "split"])
     rt_tfidf[variant] = d[d.method == TFIDF].set_index(["repo", "issue_id"])["R@10"]
     names = {"RT-J fine-tuned": RT if variant == "plain" else RT_RULES,
              "RT-J zero-shot": ZS if variant == "plain" else "RT-J zero-shot, rule tables"}
@@ -71,10 +81,10 @@ for split, sub in [("val", wide.xs("val", level="split", drop_level=False)),
     for m in ORDER:
         rows.append({"method": m, "split": split, "issues": len(sub), **{k: sub[(k, m)].mean() for k in K}})
 pooled = pd.DataFrame(rows)
-pooled.to_csv(RESULTS / "rt_vs_baselines.csv", index=False)
+pooled.to_csv(OUT / "rt_vs_baselines.csv", index=False)
 
 by_repo = wide["R@10"].groupby(level=["repo", "split"]).mean().reset_index()
-by_repo.to_csv(RESULTS / "rt_vs_baselines_by_repo.csv", index=False)
+by_repo.to_csv(OUT / "rt_vs_baselines_by_repo.csv", index=False)
 
 # --- paired tests --------------------------------------------------------------------------------------------
 rng = np.random.default_rng(SEED)
@@ -97,7 +107,7 @@ for split, sub in [("val", wide.xs("val", level="split")), ("test", wide.xs("tes
     for a, b in PAIRS:
         rows.append({"a": a, "b": b, "split": split, "issues": len(sub), **paired(sub[("R@10", a)], sub[("R@10", b)])})
 pairs = pd.DataFrame(rows)
-pairs.to_csv(RESULTS / "rt_vs_baselines_paired.csv", index=False)
+pairs.to_csv(OUT / "rt_vs_baselines_paired.csv", index=False)
 
 # --- where Recall@10 is lost -----------------------------------------------------------------------------------
 # ceiling_all: a perfect ranking of all candidates (only loses issues with more than 10 changed functions);
@@ -128,7 +138,7 @@ def loss(g):
 
 causes = pd.concat([sl.groupby(level="repo").apply(loss).T, loss(sl).rename("pooled")], axis=1).T
 causes.index.name = "repo"
-causes.to_csv(RESULTS / "recall_loss_by_cause.csv")
+causes.to_csv(OUT / "recall_loss_by_cause.csv")
 
 # --- print -----------------------------------------------------------------------------------------------------
 pd.set_option("display.width", 250)

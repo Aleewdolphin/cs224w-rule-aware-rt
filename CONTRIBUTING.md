@@ -40,17 +40,37 @@ nbstripout --install --attributes .gitattributes   # one-time git setup: strips 
 - All of these rules live in the committed `.gitattributes`. Use `--attributes .gitattributes` as in Setup. A plain `nbstripout --install` writes to `.git/info/attributes`, which overrides `.gitattributes` and would strip `runs/` too.
 - Put reusable logic (metrics, shortlist, export) in functions, not loose cells, so it can move into `.py` modules later.
 
+## Building data, running experiments, recording results
+
+**The steps are in `notes/pipeline.md`.** In short:
+
+1. **Build data** on a laptop: `python scripts/build_data.py --repo <repo>` runs notebook 01, `python scripts/build_data.py --rules <pool> --dataset <name>` runs notebook 03 and writes `datasets/<name>.yaml`, `python scripts/build_data.py --publish --dataset <name>` copies the builds to the shared Drive folder. Every build is named `<repo or pool>_<date>_<commit>` and is never overwritten.
+2. **Run an experiment** in Colab: write `experiments/<name>.yaml` on your branch, push, open notebook 04 from that branch, set `EXPERIMENT` and `BRANCH`, Run all. Each run writes `CS224W/runs/<run_id>/` on Drive.
+3. **Evaluate** with `notebooks/05_evaluate.ipynb` or `python scripts/evaluate.py --experiment <name>`. Branch runs show validation only.
+4. **Record** with `python scripts/evaluate.py --experiment <name> --write-master` and commit the new files in `results/master/`.
+
+Rules that keep three people on three branches out of each other's way:
+
+- Nothing on the shared Drive folder is overwritten. Scripts and notebooks write there only through `rule_aware_rt.runs.drive_write`, which refuses an existing path.
+- A branch **adds** files in `datasets/`, `experiments/` and lines in `configs/pools.yaml`. It never edits one that a build or a run has used: copy it to a new name.
+- `per_candidate.parquet` (what a run saves) and the `rule_links` columns are contracts. Changing either needs a pull request that names who reads them.
+- Run `python scripts/check_pipeline.py` (laptop, no GPU, a scratch folder as `CS224W_DRIVE`) after changing anything in the pipeline.
+
 ## Generated files and data
 
 | what | where it lives | who regenerates it |
 |---|---|---|
+| exports and rule builds (`builds/`), run folders (`runs/`) | shared Google Drive folder `CS224W/`, **not git** | whoever builds or runs; never overwritten |
+| `datasets/*.yaml`, `experiments/*.yaml`, `results/master/*.csv` | git | whoever adds them, on their branch |
 | `data/grepo/`, `data/relbench/`, `data/rt_pre/` | local only (gitignored); rebuilt by notebook 01 / 02 | anyone |
 | `results/*.csv`, `figures/*.png` | git | Abraham |
 | `grepo_relbench.zip` (RelBench export for Colab) | shared Google Drive folder, **not git** (see below) | Annie (data pipeline owner) |
 
 - Owners regenerate their files on `main` after a merge, so two branches never fight over them.
 
-### The Colab zip, via Google Drive
+### Old way (still works): the Colab zip, via Google Drive
+
+Everything in this section still works as written. The pipeline above replaces it step by step; nothing here was removed. To get an old-style zip from the new builds, run `python scripts/build_data.py --legacy-zip --dataset <name>`.
 
 `grepo_relbench.zip` is notebook 01's RelBench export (`data/relbench/`) for every repo we've run, zipped so notebook 02 can use it in Colab. It's a build output: rebuild it, don't edit it.
 

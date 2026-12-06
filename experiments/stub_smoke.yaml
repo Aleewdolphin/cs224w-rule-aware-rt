@@ -1,0 +1,13 @@
+# Pipeline test with the stub model: no GPU, no RT, runs on a laptop in seconds.
+# The scores come from a hash, so the numbers mean nothing; evaluation shows them under a STUB banner
+# and never records them. scripts/check_pipeline.py runs this.
+dataset: dev4
+smoke: true                  # twine only, about 20 issues
+model: {init: stub}
+grid:
+  arm:
+    plain: {view: {tables: plain}}
+    rules: {view: {tables: rules, rule_min_conf: 0.1}}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation

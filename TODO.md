@@ -8,14 +8,17 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 - [ ] **Fuse RT and TF-IDF rankings** (owner: Annie; notebook 04 section 5)
   Fine-tuned RT (Recall@10 0.442) and TF-IDF (0.465) win on different repositories (RT on jupyter-ai test and dynaconf / attrs validation), so reciprocal rank fusion (k = 60) of the two rankings is the cheapest way to beat TF-IDF for the milestone. Needs the per-candidate predictions saved, which notebook 04 doesn't do yet.
+  Pipeline (`notes/pipeline.md`): in experiment mode notebook 04 saves `per_candidate.parquet` for every run, and TF-IDF is saved the same way as a run of `baselines_<dataset>`. Fusion is then a few lines in notebook 05 over two run folders; no retraining.
 
 ### Medium
 
 - [ ] **Choose RT checkpoints by validation Recall@10, not AUROC** (owner: Annie; notebook 04 section 4). Notebook 06 already selects by validation Recall@10.
   AUROC rewards ranking all candidates of all issues, Recall@10 only each issue's top 10, and the two disagree (jupyter-ai test: AUROC 0.68 with rules vs 0.60 plain, Recall@10 0.298 vs 0.314). Also train longer: the rules run's best checkpoint was its last step (480).
+  Pipeline: the experiment file has the switch `select_by: val_r10`, refused as "not available yet" until it is built and tested on Colab; `steps` is a setting of the experiment file.
 
 - [ ] **Rule tables alone don't change pooled Recall@10** (owner: Abraham/Owen; notebook 03 section 9, notebook 04 `VARIANT = "rules"`)
   0.438 with rules vs 0.442 plain on 111 issues (one run each, within noise); twine improves (test 0.389 -> 0.492), attrs drops (0.570 -> 0.505). Likely the dense `sameClass` links (next item) crowding the 1024-cell context. Try exporting without `sameClass`, and with the two-relation rules, then rerun 04.
+  Pipeline: this no longer needs a new export. The rule build holds every rule down to confidence 0.01, and an experiment arm picks its own threshold: `rule_min_conf: 0.15` keeps the four rules above `sameClass` (0.111). See `experiments/dev4_rules.yaml`.
   Owen's side (PR #6): the consistency loss skips `sameClass` by default (`RT_WITH_RULES`), and `rule_aware_rt.metrics.paired_comparison` puts the difference at -0.004, 95% CI [-0.054, +0.047]. The export and rerun are Abraham's.
 
 - [ ] **Shuffled-links control: does RT use the rule links at all?** (owner: Abraham/Owen; notebook 03 export, notebook 04 `VARIANT = "rules"`)
@@ -57,17 +60,17 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [ ] **Training step that scores whole issues** (with Annie): every loss except plain BCE needs it; RT's `rt.train` samples rows independently.
   Built: `rule_aware_rt/issue_training.py` and notebook 06 (`scripts/build_06_issue_train.py`). Tested on CPU with a stub model (exact chunked gradients, RT's optimizer recipe and weight average, selection, resume) and against RT's real sampler on twine (every row aligned with its label). **Not yet run on a GPU**: RT-J's attention has no CPU backward. Next: one `PLAIN_RT` run in notebook 06, which should land near notebook 04's plain RT (0.442) before the other rows mean anything; then `RT_NO_RULES`, then the rules rows, 2-3 seeds each.
 - [ ] **Step loss for next-function prediction, with STOP**: `listwise_loss` covers step 0 without STOP.
-- [ ] **Evaluation on the unseen-repository test set**: the repositories aren't chosen yet.
-- [ ] **Ablation runner and significance tests across seeds**: `paired_comparison` covers issue-level tests; no runner, no repeated seeds yet.
+- [ ] **Evaluation on the unseen-repository test set**: the repositories aren't chosen yet. Pipeline: datasets already carry a tier per repository (`familiar` / `unseen`), unseen repositories are refused in a rule pool, and their numbers are shown only for runs whose commit is on main.
+- [ ] **Ablation runner and significance tests across seeds**: `paired_comparison` covers issue-level tests; no runner, no repeated seeds yet. Pipeline: the runner is an experiment file (`grid: arm x seed`) run by notebook 04; notebook 05 / `rule_aware_rt/evaluation.py` report mean ± sd over seeds and the paired test against `baseline_arm`. Owen to check the statistics.
 - [ ] **Subset studies as code**: fix size and per repo were done once by hand (Nov 10: RT beats TF-IDF on 5+ function fixes, R@10 +0.078, 23 wins / 5 losses).
 - [ ] **Rule-violation analysis**: placeholder in `rule_aware_rt/metrics.py` section 5.
 
 ### Low
 
-- [ ] **Rerunning notebook 01 drops a repo's rule tables** (owner: Abraham; notebook 03)
+- [x] **Rerunning notebook 01 drops a repo's rule tables** (owner: Abraham; notebook 03). Closed by the pipeline: run through `scripts/build_data.py`, notebook 03 writes a separate rule build and leaves the exports alone; a dataset whose exports do not match its rule build is refused. Still true when both notebooks are run by hand.
   01 rewrites `manifest.yaml` and `db/`, so `rules` / `rule_links` disappear until 03 runs again over all repos. Fine while 01 and 03 always run together (CONTRIBUTING rebuild loop); fold into the driver script (`run_repos.sh` item below).
 
-- [ ] **Script to run notebook 01 over all repos** (owner: Annie, data pipeline; suggested file `scripts/run_repos.sh`)
+- [x] **Script to run notebook 01 over all repos** (owner: Annie, data pipeline; suggested file `scripts/run_repos.sh`). Done as `scripts/build_data.py` (`--repo`, `--all-missing --jobs N`): one process per repository, executed notebooks saved to `notebooks/runs/`, failures listed at the end, existing exports skipped, zips named and fingerprinted. See `notes/pipeline.md`.
   The notebook handles one repo per run (`GREPO_REPO`), and the per-repo runs, `notebooks/runs/*.ipynb` and the zip were made by hand. A driver script would: run 01 for each repo given (default: twine, jupyter-ai, dynaconf, attrs) with `jupyter nbconvert --execute --output-dir notebooks/runs --output <repo>.ipynb`; keep going if one repo fails and list failures at the end; optionally build `data/grepo_relbench.zip`. Loop around the notebook rather than inside it (cells share globals; memory; per-repo failures). Then point the rebuild loop in CONTRIBUTING.md at the script. Papermill is an alternative to the env var.
 
 - [ ] **`is_test` regex misses test files outside `tests/`** (owner: Annie/Owen; marker `test-regex`, cell 5). **Raise to medium: it affects labels.**
@@ -113,6 +116,12 @@ Not code changes; things the report has to say.
 - **Rules zip provenance.** `grepo_relbench.zip` was rebuilt by Annie on Nov 9 from commit `32acd2f` (01 on all four repos, then 03); `results/amie*` and `results/rule_*` regenerated unchanged. The `grepo_relbench.zip` in Drive's `CS224W/ProjectFiles/` should be this build (24.0 MB), not the pre-fix export with the same name.
 - **Zero-shot RT changed between the two runs** (Recall@10 0.255 plain vs 0.227 rules) although the model is the same, which is expected because it reads the rule tables; worth a look if anyone sees it differently.
 
+## Please double-check (Nov 11 six-repo runs)
+
+- **First rules attempt was a silent rerun of plain.** After plain finished, the rules run was started in the same Colab machine after "Restart session", which keeps `/content`. Notebook 04 skipped preprocessing because `/content/rt_pre/grepo-*/meta.json` already existed, so it trained on plain data and reproduced plain's numbers exactly. That run's Drive folder was renamed and the run redone on a fresh runtime; the reported rules run has different zero-shot numbers (Recall@10 0.215 vs 0.229) and best step 880 vs 440. Notebook 04 now preprocesses into `/content/rt_pre_<DATASET>_<VARIANT>`.
+- **Rule-link density.** Six-repo rule links are very dense (median 1,660–8,203 per issue) at the validation-chosen threshold 0.05; threshold 0.10 keeps 5 rules with nearly the same validation score (0.425 vs 0.440) and may suit RT's 1024-cell context better.
+- **Multi-shard snapshots.** Pylint (and networkx) were skipped because their GREPO snapshots are split into two arrow files, and notebook 01 only reads `data-00000-of-00001.arrow`.
+
 ## Questions for the team
 
 - **Metric:** Recall@K only, or Hit@K too? (Hit@K is one line from the per-issue CSVs.)
@@ -142,6 +151,9 @@ Not code changes; things the report has to say.
 
 - [x] **Fine-tune plain RT and RT with rule tables** (owner: Annie; notebook 04)
   On 111 val+test issues, Recall@1/5/10: plain 0.105 / 0.303 / 0.442, with rule tables 0.104 / 0.293 / 0.438, TF-IDF 0.125 / 0.365 / 0.465, zero-shot 0.038 / 0.170 / 0.255. CSVs in `results/rt_finetune_{plain,rules}_ctx1024_steps480.csv`; write-up in `notes/milestone_annie_draft.md`.
+
+- [x] **Six-repo build and RT runs** (owner: Annie; branch `annie-6repo`)
+  Flask and poetry added (210 val+test issues), AMIE re-mined over all six (9 rules), notebook 04 run with `DATASET = "6repo"` (960 steps). Recall@10 pooled: plain RT 0.359, with rule tables 0.339, TF-IDF 0.376, graph smoothing 0.409 (significantly above plain RT, p = 0.015). Plain RT vs TF-IDF and rules vs plain are not significant. Outputs in `results/6repo/` and `results/rt_finetune_*6repo*`; write-up in `notes/milestone_annie_draft.md`.
 
 - [x] **Co-change should use real code changes, not new versions** (owner: Abraham; was `cochange-modified`, high)
   Co-change now uses GREPO's `modified` flag. Effect on val/test (old -> new R@10 of TF-IDF + graph smoothing): twine test 0.610 -> 0.636, jupyter-ai val 0.462 -> 0.431 / test 0.227 -> 0.245, dynaconf val 0.326 -> 0.406 / test 0.259 -> 0.297, attrs unchanged (the grid search picks no graph term). Mass-refactor cutoff now skips 1-13 commits per repo instead of 110 of 278 on jupyter-ai.
