@@ -38,8 +38,9 @@ def test_build_script_uses_generated_cell(script):
 
 def test_every_package_module_reaches_a_notebook():
     embedded = set().union(*sync.COLAB_NOTEBOOKS.values())
-    assert {p.name for p in (ROOT / "rule_aware_rt").glob("*.py")} == embedded, (
-        "a module in rule_aware_rt/ is in no notebook's file list in scripts/sync_colab_package.py")
+    assert not embedded & set(sync.CLONE_ONLY), "a module is both copied into a notebook and listed as clone-only"
+    assert {p.name for p in (ROOT / "rule_aware_rt").glob("*.py")} == embedded | set(sync.CLONE_ONLY), (
+        "a module in rule_aware_rt/ is in no notebook's file list and not in CLONE_ONLY in scripts/sync_colab_package.py")
 
 
 def test_check_mode_passes_when_in_sync():
