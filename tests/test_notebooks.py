@@ -105,11 +105,14 @@ def test_notebook_04_experiment_loop_publishes_checkpoints_on_drive_in_every_run
         assert os.link is drive_link
 
 
-def test_notebook_04_experiment_loop_warns_about_drive_space_and_cleans_up_after_a_saved_run():
-    """A run leaves about 2 GB of resume files on Drive and a full Drive fails without an error: the loop prints the
-    free space before training, and deletes the resume files only after the run is saved as done."""
+def test_notebook_04_experiment_loop_keeps_training_files_off_drive_unless_asked():
+    """A run's training files are about 2 GB and a full Drive fails without an error. By default RT's trainer writes
+    to this machine's disk; `resume_on_drive: true` puts it in the run folder. Either way the files go only after
+    the run is saved as done, and a kept checkpoint is copied before the run folder is frozen."""
     cell = next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
                 if kind == "code" and src.startswith("if EXPERIMENT is not None:") and "train(" in src)
+    assert 'runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID' in cell
     space, train = cell.index("runs.drive_space_line(DRIVE)"), cell.index("train(")
-    save, prune = cell.index("runs.save_run(DRIVE"), cell.index("runs.prune_checkpoints(DRIVE, RUN_ID)")
-    assert space < train < save < prune, "space is said before training; checkpoints go only after the run is saved"
+    keep, save = cell.index("runs.keep_checkpoint(DRIVE, RUN_ID, best_path)"), cell.index("runs.save_run(DRIVE")
+    clear = cell.index('runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"])')
+    assert space < train < keep < save < clear

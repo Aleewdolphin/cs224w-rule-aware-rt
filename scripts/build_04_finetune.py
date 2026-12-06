@@ -76,7 +76,7 @@ md(r"""
 
 **The old way (nothing changes):** leave `EXPERIMENT = None` and use the notebook as before (`VARIANT` and `DATASET` in section 2).
 
-**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs/<run_id>/`. A finished run keeps only its selected checkpoint. It writes no metrics; `05_evaluate.ipynb` computes them. Run all again after a disconnect: finished runs are skipped and an unfinished one resumes. Steps for people: `notes/pipeline.md`.
+**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs/<run_id>/`. Training files stay on Colab's disk unless the experiment file says otherwise. It writes no metrics; `05_evaluate.ipynb` computes them. Run all again after a disconnect: finished runs are skipped and an unfinished one is trained again (it resumes only with `resume_on_drive: true`). Steps for people: `notes/pipeline.md`.
 
 One-time setup for experiment mode: a GitHub token that can read this repository (a classic token with the `repo` scope, unless you own the repository) saved in Colab's Secrets (the key icon on the left) as `GH_TOKEN`, with notebook access switched on; and the shared `CS224W` folder added to your Drive as a shortcut.
 """)
@@ -458,7 +458,7 @@ if EXPERIMENT is not None:
 
         LOG.append(STATE["line"])
         if RUN["status"] != "not started":
-            say(f"resuming {RUN_ID} (it was left {RUN['status']}; training continues from the last saved step)")
+            say(f"resuming {RUN_ID} (it was left {RUN['status']}; training continues from the last saved step if its checkpoints are still there, else from step 0)")
         # ---- data
         DATA = SCRATCH / "data" / RUN_ID
         INFO = runs.assemble_dataset(DS, RUN["view"], DATA, DRIVE, smoke=EXP["smoke"])
@@ -468,7 +468,8 @@ if EXPERIMENT is not None:
         RECORD = runs.start_run(DRIVE, EXP, RUN, GIT, DS, INFO["view"], repos=REPOS,
                                 gpu=None if STUB else torch.cuda.get_device_name(0))
         runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
-        if not STUB:
+        RESUME_ON_DRIVE = EXP["resume_on_drive"]
+        if RESUME_ON_DRIVE and not STUB:
             print(runs.drive_space_line(DRIVE))   # a full Drive stops uploading without an error, so say it before training
         REAL_LINK = os.link   # the train fragment swaps os.link for a copy on Drive; put back after every run (see finally)
         try:
@@ -488,7 +489,8 @@ __PREPROCESS__
                 EVAL_FREQ = min(40, max(1, TOTAL_STEPS // 2))
                 PATIENCE = min(240, TOTAL_STEPS)
                 TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
-                OUT_ROOT = str(runs.run_dir(DRIVE, RUN_ID) / "checkpoints")   # RT's trainer saves and resumes here
+                # RT's trainer saves and resumes here: this machine's disk (gone when the session ends), or the run folder on Drive
+                OUT_ROOT = str((runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID) / "checkpoints")
 __TRAIN__
                 say(f"trained {TOTAL_STEPS} steps at context {CTX} in {TRAIN_MINUTES:.0f} minutes")
                 runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
@@ -504,6 +506,8 @@ __SCORE_DEFS__
                         frames.append(frame[frame.split == split].merge(pred[["candidate_id", "score"]], on="candidate_id", validate="one_to_one"))
                 PER = pd.concat(frames, ignore_index=True)
                 say(f"selected checkpoint: step {BEST_STEP} of {TOTAL_STEPS}")
+                if EXP["keep_checkpoint"] and not RESUME_ON_DRIVE:
+                    say(runs.keep_checkpoint(DRIVE, RUN_ID, best_path))
                 del tuned_model
                 torch.cuda.empty_cache()
             # ---- save
@@ -515,7 +519,7 @@ __SCORE_DEFS__
                           score_minutes=round((time.time() - t_score) / 60, 1), best_step=BEST_STEP, steps=TOTAL_STEPS)
             print(f"saved {RUN_ID}, status done")
             if not STUB:
-                print(runs.prune_checkpoints(DRIVE, RUN_ID))   # the resume files are about 2 GB a run and no longer needed
+                print(runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"]))   # about 2 GB a run, no longer needed
         except BaseException as err:   # also a manual interrupt: the run stays on the to-do list
             runs.fail_run(DRIVE, RECORD, f"{type(err).__name__}: {err}", log="\n".join(LOG) + "\n")
             raise

@@ -9,7 +9,8 @@ Read `notes/pipeline.md` first; this file is the code behind it. Nothing here tr
     EXPERIMENTS    load_experiment, expand_grid, todo                 the experiment file and its list of runs
     DATASETS       load_dataset, check_dataset, assemble_dataset      exports + rule build + view -> folder for RT
     RUNS           start_run, save_run, list_runs, candidate_frame    the run folder: run.json, per_candidate.parquet
-                   prune_checkpoints, drive_space_line                a done run keeps one checkpoint; free-space warning
+                   keep_checkpoint, clear_checkpoints                 training files are deleted once a run is done
+                   drive_space_line                                   free-space warning when training on Drive
     STUB MODEL     stub_scores                                        scores from a hash: tests the pipeline, no GPU
 
 This module is imported from the clone (laptop: the checkout; Colab: /content/repo). It is deliberately NOT
@@ -291,6 +292,10 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
 VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes"}
+# Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
+#   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
+#   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
+CHECKPOINT_SWITCHES = ("keep_checkpoint", "resume_on_drive")
 
 
 def load_experiment(name: str, root: Path) -> dict:
@@ -303,7 +308,7 @@ def load_experiment(name: str, root: Path) -> dict:
         have = sorted(p.stem for p in (Path(root) / "experiments").glob("*.yaml"))
         raise PipelineError(f"no experiments/{name}.yaml in this checkout. Experiments here: {', '.join(have) or 'none'}")
     exp = yaml.safe_load(path.read_text()) or {}
-    unknown = set(exp) - {"dataset", "smoke", "model", "grid", "baseline_arm", "outcome", "cache", "description"}
+    unknown = set(exp) - {"dataset", "smoke", "model", "grid", "baseline_arm", "outcome", "cache", "description", *CHECKPOINT_SWITCHES}
     if unknown:
         raise PipelineError(f"experiments/{name}.yaml: unknown keys {sorted(unknown)}")
     for key in ("dataset", "grid"):
@@ -314,6 +319,9 @@ def load_experiment(name: str, root: Path) -> dict:
     if unknown:
         raise PipelineError(f"experiments/{name}.yaml: unknown model keys {sorted(unknown)}")
     exp["name"], exp["model"], exp["smoke"] = name, model, bool(exp.get("smoke", False))
+    for key in CHECKPOINT_SWITCHES:   # where checkpoints go; they change no score, so they are not part of config_of
+        if not isinstance(exp.setdefault(key, False), bool):
+            raise PipelineError(f"experiments/{name}.yaml: `{key}` must be true or false")
     stub = model["init"] == "stub"
 
     if exp.get("cache"):
@@ -690,25 +698,39 @@ def save_run(drive: Path, record: dict, per_candidate, log: str = "", **final) -
     return record
 
 
-KEPT_CHECKPOINT = "best_clf.safetensors"   # the selected checkpoint: the one file of `checkpoints/` a done run keeps
-LOW_SPACE_GB = 5.0                         # one training run needs about this much free Drive space while it trains
+KEPT_CHECKPOINT = "best_clf.safetensors"   # the selected checkpoint: the only checkpoint file a done run may keep
+LOW_SPACE_GB = 5.0                         # a run that trains on Drive needs about this much free space while it trains
 
 
-def prune_checkpoints(drive: Path, run: str) -> str:
-    """Once a run is done, delete its `checkpoints/` except the selected one, and return a line that says so.
+def keep_checkpoint(drive: Path, run: str, best: Path) -> str:
+    """Copy the selected checkpoint from Colab's disk into the run folder (`keep_checkpoint: true`), before the run is saved."""
+    dest = run_dir(drive, run) / "checkpoints" / KEPT_CHECKPOINT
+    if not dest.exists():
+        drive_write(dest, src=Path(best))
+    return f"checkpoint kept on Drive: {dest.name}, {dest.stat().st_size / 1e6:.0f} MB"
 
-    RT's trainer leaves about 2 GB there (a resume file and several copies of the weights). They are only needed
-    to resume an unfinished run, so a run that is not `done`, or has no selected checkpoint, is left alone.
+
+def clear_checkpoints(drive: Path, run: str, out_root: Path, keep: bool = False) -> str:
+    """Once a run is done, delete what RT's trainer left in `out_root`, and return a line that says so.
+
+    The trainer leaves about 2 GB (a resume file and several copies of the weights), needed only to resume an
+    unfinished run. `out_root` on Colab's disk: all of it goes. `out_root` inside the run folder on Drive
+    (`resume_on_drive: true`): all of it goes except, with `keep`, the selected checkpoint.
+    A run that is not `done` is left alone, and so is a Drive folder that should keep a checkpoint but has not exactly one.
     """
-    folder = run_dir(drive, run)
-    ckpts = folder / "checkpoints"
+    folder, out_root = run_dir(drive, run), Path(out_root)
     record = read_run_json(folder)
-    kept = sorted(ckpts.rglob(KEPT_CHECKPOINT))   # RT's trainer puts it a few folders down, under its own run name
-    if not record or record.get("status") != "done" or len(kept) != 1:
-        return f"checkpoints of {run} left as they are (the run is not done, or does not have exactly one {KEPT_CHECKPOINT})"
+    if not record or record.get("status") != "done":
+        return f"checkpoints of {run} left as they are (the run is not done)"
+    if folder.resolve() not in out_root.resolve().parents:
+        shutil.rmtree(out_root, ignore_errors=True)
+        return f"checkpoints of {run}: training files on this machine's disk deleted; they never went to Drive"
+    kept = sorted(out_root.rglob(KEPT_CHECKPOINT)) if keep else []   # the trainer puts it a few folders down
+    if keep and len(kept) != 1:
+        return f"checkpoints of {run} left as they are (it does not have exactly one {KEPT_CHECKPOINT})"
     freed = 0
-    for path in sorted(ckpts.rglob("*"), reverse=True):   # deepest first, so a folder is empty when its turn comes
-        if path == kept[0]:
+    for path in sorted(out_root.rglob("*"), reverse=True):   # deepest first, so a folder is empty when its turn comes
+        if path in kept:
             continue
         if path.is_dir():
             if not any(path.iterdir()):
@@ -716,8 +738,10 @@ def prune_checkpoints(drive: Path, run: str) -> str:
             continue
         freed += path.stat().st_size
         path.unlink()
-    return (f"checkpoints of {run}: kept {KEPT_CHECKPOINT}, deleted {freed / 1e9:.1f} GB of resume files. "
-            f"On Google Drive deleted files sit in the trash and still count until the trash is emptied")
+    if not keep and not any(out_root.iterdir()):
+        out_root.rmdir()
+    return (f"checkpoints of {run}: {'kept ' + KEPT_CHECKPOINT if keep else 'kept none'}, deleted {freed / 1e9:.1f} GB "
+            f"from Drive. Deleted files sit in the Drive trash and still count until the trash is emptied")
 
 
 def drive_space_line(drive: Path) -> str:

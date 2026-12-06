@@ -360,29 +360,79 @@ def test_save_run_checks_the_per_candidate_table(world):
         runs.save_run(world["drive"], record, pd.DataFrame({"repo": ["a"]}))
 
 
-def test_a_done_run_keeps_only_its_selected_checkpoint(tmp_path):
-    folder = tmp_path / "runs" / "exp__plain__s0__ab12cd3"
-    ckpts = folder / "checkpoints" / "rt-j-run"
+def _run_with_training_files(tmp_path, on_drive):
+    folder = tmp_path / "drive" / "runs" / "exp__plain__s0__ab12cd3"
+    out_root = (folder if on_drive else tmp_path / "colab" / "rt_ckpts" / folder.name) / "checkpoints"
+    ckpts = out_root / "no-wandb-entity" / "rt-j-run"   # RT's trainer writes a few folders down, under its own run name
     ckpts.mkdir(parents=True)
     for name in ("resume.pt", "steps=20.safetensors"):
         (ckpts / name).write_bytes(b"x" * 1000)
-    (folder / "checkpoints" / "resume.pt").write_bytes(b"x" * 1000)
+    (ckpts / runs.KEPT_CHECKPOINT).write_bytes(b"best")
     runs.drive_write(folder / "run.json", json.dumps({"status": "running"}))
+    runs.drive_write(folder / "per_candidate.parquet", b"scores")
+    return folder, out_root, ckpts
 
-    assert "left as they are" in runs.prune_checkpoints(tmp_path, folder.name), "an unfinished run needs its resume files"
+
+def _files(folder):
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+
+
+def test_by_default_training_files_stay_off_drive_and_go_when_the_run_is_done(tmp_path):
+    folder, out_root, ckpts = _run_with_training_files(tmp_path, on_drive=False)
+    drive = tmp_path / "drive"
+    assert "left as they are" in runs.clear_checkpoints(drive, folder.name, out_root), "an unfinished run may still resume"
     assert (ckpts / "resume.pt").exists()
-
     runs.drive_write(folder / "run.json", json.dumps({"status": "done"}), replace_in_unfinished_run=True)
-    assert "left as they are" in runs.prune_checkpoints(tmp_path, folder.name), "no selected checkpoint: nothing is deleted"
+    assert "never went to Drive" in runs.clear_checkpoints(drive, folder.name, out_root)
+    assert not out_root.exists()
+    assert _files(folder) == ["per_candidate.parquet", "run.json"]
+
+
+def test_keep_checkpoint_copies_the_selected_one_into_the_run_folder(tmp_path):
+    folder, out_root, ckpts = _run_with_training_files(tmp_path, on_drive=False)
+    drive = tmp_path / "drive"
+    line = runs.keep_checkpoint(drive, folder.name, ckpts / runs.KEPT_CHECKPOINT)
+    assert line.startswith("checkpoint kept on Drive: best_clf.safetensors")
+    runs.keep_checkpoint(drive, folder.name, ckpts / runs.KEPT_CHECKPOINT)   # a second attempt of the same run does not fail
+    runs.drive_write(folder / "run.json", json.dumps({"status": "done"}), replace_in_unfinished_run=True)
+    runs.clear_checkpoints(drive, folder.name, out_root, keep=True)
+    assert _files(folder) == ["checkpoints/best_clf.safetensors", "per_candidate.parquet", "run.json"]
+    assert (folder / "checkpoints" / runs.KEPT_CHECKPOINT).read_bytes() == b"best"
+
+
+@pytest.mark.parametrize("keep, left", [
+    (True, ["checkpoints/no-wandb-entity/rt-j-run/best_clf.safetensors", "per_candidate.parquet", "run.json"]),
+    (False, ["per_candidate.parquet", "run.json"]),
+])
+def test_resume_on_drive_deletes_the_training_files_once_the_run_is_done(tmp_path, keep, left):
+    folder, out_root, ckpts = _run_with_training_files(tmp_path, on_drive=True)
+    drive = tmp_path / "drive"
+    assert "left as they are" in runs.clear_checkpoints(drive, folder.name, out_root, keep=keep)
+    assert (ckpts / "resume.pt").exists(), "an unfinished run needs its resume files"
+    runs.drive_write(folder / "run.json", json.dumps({"status": "done"}), replace_in_unfinished_run=True)
+    line = runs.clear_checkpoints(drive, folder.name, out_root, keep=keep)
+    assert "trash" in line and ("kept best_clf.safetensors" in line) == keep
+    assert _files(folder) == left
+    assert (folder / "checkpoints").exists() == keep, "no empty folder is left behind"
+
+
+def test_resume_on_drive_keeps_everything_when_the_selected_checkpoint_is_missing(tmp_path):
+    folder, out_root, ckpts = _run_with_training_files(tmp_path, on_drive=True)
+    (ckpts / runs.KEPT_CHECKPOINT).unlink()
+    runs.drive_write(folder / "run.json", json.dumps({"status": "done"}), replace_in_unfinished_run=True)
+    assert "left as they are" in runs.clear_checkpoints(tmp_path / "drive", folder.name, out_root, keep=True)
     assert (ckpts / "resume.pt").exists()
 
-    (ckpts / runs.KEPT_CHECKPOINT).write_bytes(b"best")   # where RT's trainer puts it: under its own run name
-    (folder / "per_candidate.parquet").write_bytes(b"scores")
-    line = runs.prune_checkpoints(tmp_path, folder.name)
-    assert "kept best_clf.safetensors" in line and "trash" in line
-    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")) == [
-        "checkpoints", "checkpoints/rt-j-run", "checkpoints/rt-j-run/best_clf.safetensors", "per_candidate.parquet", "run.json"]
-    assert (ckpts / runs.KEPT_CHECKPOINT).read_bytes() == b"best"
+
+def test_checkpoint_switches_default_to_off_and_must_be_true_or_false(world):
+    exp = runs.load_experiment("exp", world["root"])
+    assert exp["keep_checkpoint"] is False and exp["resume_on_drive"] is False
+    assert not {"keep_checkpoint", "resume_on_drive"} & set(runs.config_of(exp)), "they change no score"
+    on = runs.load_experiment(write_experiment(world, "on", keep_checkpoint=True, resume_on_drive=True), world["root"])
+    assert on["keep_checkpoint"] is True and on["resume_on_drive"] is True
+    assert runs.config_hash(runs.config_of(on)) == runs.config_hash(runs.config_of(exp))
+    with pytest.raises(PipelineError, match="`keep_checkpoint` must be true or false"):
+        runs.load_experiment(write_experiment(world, "bad", keep_checkpoint="yes"), world["root"])
 
 
 def test_low_drive_space_is_said_before_training(tmp_path, monkeypatch):

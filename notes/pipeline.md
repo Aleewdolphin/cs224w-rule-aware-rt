@@ -112,18 +112,21 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
      seed: [0]
    baseline_arm: plain
    outcome:                     # fill in after evaluation
+   # optional, both false when left out (see "Drive space" below):
+   # keep_checkpoint: true      copy the selected checkpoint (about 160 MB) into the run folder
+   # resume_on_drive: true      train inside the run folder on Drive, so a disconnected run resumes
    ```
    Commit and **push**. An experiment file is not edited once a run exists: copy it to a new name.
 2. In Colab: File, Open notebook, GitHub tab, this repository, your branch, `notebooks/04_rt_finetune.ipynb`. Runtime, Change runtime type, A100 or L4 (paid compute units; the notebook refuses the free T4).
 3. In the first code cell set `EXPERIMENT = "<name>"` and `BRANCH = "<your branch>"`. Run all. Allow the Drive popup within about two minutes; if the cell fails with `mount failed`, Run all again.
 4. You see, in order: `cloned <branch> @ <commit>`, `Drive mounted`, `experiment <name> @ <commit>: 2 runs, 0 done → <run_id>`, `dataset dev4: 4 exports + pool-dev4_..., sha256 ok; view plain`, training output, `saved <run_id>, status done`, then the next run, and at the end `2 runs, 2 done: nothing to do`.
-5. After a disconnect: Run all again. Finished runs are skipped; an unfinished run says `resuming <run_id>` and training continues from its last saved step (saved about every 10 minutes).
+5. After a disconnect: Run all again. Finished runs are skipped; an unfinished run says `resuming <run_id>` and is trained again from step 0. With `resume_on_drive: true` it continues from its last saved step instead (saved about every 10 minutes).
 
 The to-do list is the experiment's grid minus the run folders that are finished **at this commit**. If the branch has moved on and you want to finish an old batch, set `COMMIT = "<sha>"`. The notebook also lists runs of the same experiment made at other commits, so nobody retrains by accident. Two tabs: `SHARD = "0/2"` in one and `"1/2"` in the other.
 
-Each run writes `CS224W/runs/<run_id>/`: `run.json` (settings, dataset, branch, commit, times; no names or emails), `per_candidate.parquet` (a score for every validation and test candidate), `log.txt`, and `checkpoints/`.
+Each run writes `CS224W/runs/<run_id>/`: `run.json` (settings, dataset, branch, commit, times; no names or emails), `per_candidate.parquet` (a score for every validation and test candidate), `log.txt`. That is a few MB.
 
-**Drive space.** While a run trains, `checkpoints/` holds about 2 GB (a resume file and copies of the weights), and files the trainer replaces go to the Drive trash, which still counts. Before each run the notebook prints `Drive free space: ... GB`, with a warning under 5 GB. When a run is saved, everything in `checkpoints/` except the selected `best_clf.safetensors` (about 160 MB) is deleted. Empty the Drive trash after a batch. If Drive fills up, files stop uploading without an error: the notebook says `status done` but the run folder on Drive stays `running`.
+**Drive space.** Training files (a resume file and several copies of the weights, about 2 GB a run) stay on Colab's disk and are deleted when the run is saved, so a run costs a few MB of Drive. The price: Colab's disk is wiped when a session ends, so a run cut off by a disconnect is trained again from the start. Two optional lines in the experiment file change this. `keep_checkpoint: true` copies the selected checkpoint, `best_clf.safetensors` (about 160 MB), into the run folder; nothing reads it today, so ask for it only for a model you will reuse. `resume_on_drive: true` trains inside the run folder on Drive so that a disconnected run resumes; it needs about 5 GB free while a run trains, because files the trainer replaces go to the Drive trash and still count. The notebook then prints `Drive free space: ... GB` before each run, and deletes the training files from Drive when the run is saved. Empty the Drive trash after such a batch. If Drive fills up, files stop uploading without an error: the notebook says `status done` but the run folder on Drive stays `running`.
 
 **No GPU needed to test your experiment file:** set `model: {init: stub}`. Scores then come from a hash, everything else is the real path, and it runs on a laptop in seconds (`experiments/stub_smoke.yaml`).
 
@@ -175,7 +178,7 @@ This is the test that the pipeline works end to end with the real RT-J. Until it
    python scripts/build_data.py --publish --dataset dev4
    ```
    You see four exports and one rule build copied, each with its sha256, then three baseline runs saved. Nothing is overwritten.
-3. Colab, L4 (a few minutes of paid compute units; the free T4 is refused): open `notebooks/04_rt_finetune.ipynb` from branch `abraham-pipeline`. Set `EXPERIMENT = "smoke"` and `BRANCH = "abraham-pipeline"`. Run all. You see `experiment smoke @ <commit>: 2 runs, 0 done → smoke__plain__s0__<commit>`, then `dataset dev4: 4 exports + pool-dev4_2026-11-11_62c2924, sha256 ok; view plain; smoke: twine only, about 20 issues`, training, and two lines `saved smoke__..., status done`, each followed by a `checkpoints of ...: kept best_clf.safetensors` line.
+3. Colab, L4 (a few minutes of paid compute units; the free T4 is refused): open `notebooks/04_rt_finetune.ipynb` from branch `abraham-pipeline`. Set `EXPERIMENT = "smoke"` and `BRANCH = "abraham-pipeline"`. Run all. You see `experiment smoke @ <commit>: 2 runs, 0 done → smoke__plain__s0__<commit>`, then `dataset dev4: 4 exports + pool-dev4_2026-11-11_62c2924, sha256 ok; view plain; smoke: twine only, about 20 issues`, training, and two lines `saved smoke__..., status done`, each followed by a `checkpoints of ...: training files on this machine's disk deleted` line.
 4. Colab: Run all again. You see `2 runs, 2 done: nothing to do`.
 5. Colab CPU runtime or laptop: `notebooks/05_evaluate.ipynb` with `EXPERIMENT = "smoke"`. You see the `SMOKE` banner, validation Recall@K for both arms, and both run ids with the commit.
 6. Browser: open `CS224W/runs/`. Two folders `smoke__plain__s0__<commit>` and `smoke__rules__s0__<commit>`, each with `run.json`, `per_candidate.parquet`, `log.txt`.
@@ -203,7 +206,7 @@ CS224W/                                            the shared Drive folder
   builds/repos/<repo>/<repo>_<date>_<commit>.zip   db/, tasks/, eval_issue_gold.parquet, function_end.parquet,
                                                    provenance.json, fingerprint.txt, results/ (notebook 01's tables)
   builds/rules/<pool>_<date>_<commit>.zip          manifest.json; per repository: rules.parquet, rule_links.parquet
-  runs/<run_id>/                                   run.json, per_candidate.parquet, log.txt, checkpoints/ (one file once done)
+  runs/<run_id>/                                   run.json, per_candidate.parquet, log.txt (checkpoints/ only if asked for)
   cache/
   ProjectFiles/                                    the old zips (only read from now on)
 ```
