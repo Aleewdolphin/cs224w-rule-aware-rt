@@ -29,3 +29,8 @@ data/amie/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
+
+# pipeline: builds made on this machine before they are published to Drive (scripts/build_data.py)
+data/builds/
+# the copy of rule_aware_rt that notebooks 02 and 04 write into their working directory
+rule_aware_rt_src/

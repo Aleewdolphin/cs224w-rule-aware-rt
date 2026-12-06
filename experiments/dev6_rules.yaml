@@ -1,0 +1,14 @@
+# The six-repository comparison the team trains on now, as an experiment: plain RT against RT with the
+# rule tables. Same settings as notebook 04 the old way with DATASET = "6repo": context 1024, 960 steps,
+# rules with confidence >= 0.05 (the threshold chosen on validation for the six repositories: 9 rules,
+# dense links). About an hour per run on an A100.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}}
+    rules: {view: {tables: rules, rule_min_conf: 0.05}}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation

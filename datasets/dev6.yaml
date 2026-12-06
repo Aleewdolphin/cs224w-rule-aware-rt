@@ -1,0 +1,36 @@
+# Written by: python scripts/build_data.py --rules pool-dev6 --dataset dev6
+# Which export of each repository, and which rule build. Never edit this file once a run has used it:
+# copy it to a new name instead (notes/pipeline.md).
+exports:
+  attrs:
+    id: attrs_2026-11-11_62c2924
+    tier: familiar
+    fingerprint: 7318c9e26b8576fffaa652c37a6bbf48837ad33473142bdb67b8993a9f69a844
+    sha256: 40d0c775e68ed44208d438611a90916884978eea905056078e5432b64e5e3a1c
+  dynaconf:
+    id: dynaconf_2026-11-11_62c2924
+    tier: familiar
+    fingerprint: 452c05f6a320642519c4b69a7cceb144773a263f59dad27ddb8b9ad007e07019
+    sha256: ac19abc9d08f6a234a51f523d5f99f73c4e66330dae23f4154cf2fda27ff3a8b
+  flask:
+    id: flask_2026-11-11_7e23136
+    tier: familiar
+    fingerprint: 447137ffa5ab8df3fed71b552c6a08ffa33d9bb1fe5b1a07016bdf0caab0220b
+    sha256: be87a64315e1fa2eb811a6372ce987761956ad8f7a7ba2bb9b1d27dc969a8be0
+  jupyter-ai:
+    id: jupyter-ai_2026-11-11_62c2924
+    tier: familiar
+    fingerprint: cabaab84a7085ef543d38633e5871921e9d424b36155712cfcbf7983e6733031
+    sha256: 110eb549b34e0cffb91a6090f53fed105dcaca0ab546860996cc97204905744a
+  poetry:
+    id: poetry_2026-11-11_2db541e
+    tier: familiar
+    fingerprint: a13ddd38bad8cd79a53d511e8e030acca2d386d5e20eba2ecc6e09c3a48b0c95
+    sha256: ed7525e70abedf14cb28b895a3247a796cc4b4471c1e2118f0fad49cd7fe7632
+  twine:
+    id: twine_2026-11-11_62c2924
+    tier: familiar
+    fingerprint: 165e99d5b6c5e7181ed235e5f41a2e8352593f11c966c7dc318db536e2de96e6
+    sha256: 6089b95e53321ddcb5bdacd01250936a9216a070e2ceca4c73b17f2db984e0c1
+rules: pool-dev6_2026-11-11_7e23136
+rules_sha256: 639dd6585b0f85c0a39a6bf40c1fd6f353209e306ad500c45610dd9fa191b9c6
