@@ -17,10 +17,12 @@ md(r"""
 
 RT-J's RelBench quickstart matches the published AUROC (0.8255 against 0.826), so the setup is right; zero-shot, RT-J was pretrained on business databases and does not know code.
 
-This notebook trains RT-J on the training issues of all four repositories at once (one model for the four repositories), selects the checkpoint by validation AUROC, and scores Recall@1, 5 and 10 on validation and test next to zero-shot RT-J and TF-IDF on the same shortlist. It trains one **variant** per run:
+This notebook trains RT-J on the training issues of every repository in the zip at once (one model for all of them), selects the checkpoint by validation AUROC, and scores Recall@1, 5 and 10 on validation and test next to zero-shot RT-J and TF-IDF on the same shortlist. It trains one **variant** per run:
 
-- `"plain"`: the plan's plain RT baseline (no rule tables, no rule attention, no consistency loss). Uses `grepo_relbench_plain.zip`, notebook 01's export only.
-- `"rules"`: the same, plus the `rules` and `rule_links` tables from notebook 03 (AMIE). Uses the team zip `grepo_relbench.zip`. RT reads every table in the export, so the only difference between the two runs is the rule tables.
+- `"plain"`: the plan's plain RT baseline (no rule tables, no rule attention, no consistency loss). Uses notebook 01's export only.
+- `"rules"`: the same, plus the `rules` and `rule_links` tables from notebook 03 (AMIE). RT reads every table in the export, so the only difference between the two runs is the rule tables.
+
+`DATASET` picks the build: `"4repo"` (twine, jupyter-ai, dynaconf, attrs; `grepo_relbench_plain.zip` and `grepo_relbench.zip`) or `"6repo"` (adds flask and poetry, with rules mined over all six; `grepo_relbench_6repo_plain.zip` and `grepo_relbench_6repo_rules.zip`).
 
 The first fine-tuning run (Nov 9, before the issue-text fix in PR #1) used mismatched issue texts; its numbers are superseded.
 
@@ -29,8 +31,8 @@ The first fine-tuning run (Nov 9, before the issue-text fix in PR #1) used misma
 **Before you run**
 
 1. *Runtime -> Change runtime type -> **A100** GPU* (or L4). Same as `02_rt_colab.ipynb`.
-2. Set `VARIANT` in section 2. With `USE_DRIVE = True` the zip is read from the team folder `MyDrive/CS224W/ProjectFiles/` (see CONTRIBUTING.md) and checkpoints are kept in `MyDrive/CS224W/rt_ckpts/`, so a disconnected session resumes where it stopped. With `USE_DRIVE = False` you upload the zip when asked.
-3. *Runtime -> Run all.* With the default 960 steps, expect about 45 minutes on an A100 (training about 40) and about twice that on an L4. Set `TOTAL_STEPS = 480` in section 4 to halve the training time.
+2. Set `VARIANT` and `DATASET` in section 2. With `USE_DRIVE = True` the zip is read from the team folder `MyDrive/CS224W/ProjectFiles/` (see CONTRIBUTING.md) and checkpoints are kept in `MyDrive/CS224W/rt_ckpts/`, so a disconnected session resumes where it stopped. With `USE_DRIVE = False` you upload the zip when asked.
+3. *Runtime -> Run all.* Expect about 30 to 45 minutes on an A100 for `"4repo"` (480 steps) and about an hour for `"6repo"` (960 steps); about twice that on an L4.
 """)
 
 md("## 1. Setup")
@@ -80,9 +82,11 @@ md("## 2. Data")
 code(r"""
 DATA = Path("/content/data")
 VARIANT = "plain"  # "plain" (no rule tables) or "rules" (with notebook 03's rules and rule_links)
+DATASET = "6repo"  # "4repo" (the Nov 9 zips) or "6repo" (adds flask and poetry; rules mined over all six)
 USE_DRIVE = True   # True: read the zip from the team Drive folder and keep checkpoints there
 
-ZIP_NAME = {"plain": "grepo_relbench_plain.zip", "rules": "grepo_relbench.zip"}[VARIANT]
+ZIP_NAME = {("4repo", "plain"): "grepo_relbench_plain.zip", ("4repo", "rules"): "grepo_relbench.zip"}.get(
+    (DATASET, VARIANT), f"grepo_relbench_{DATASET}_{VARIANT}.zip")
 if USE_DRIVE:
     from google.colab import drive
     drive.mount("/content/drive")
@@ -101,7 +105,8 @@ for r in REPOS:
     has_rules = (DATA / "relbench" / f"grepo-{r}" / "db" / "rules.parquet").exists()
     assert has_rules == (VARIANT == "rules"), (
         f"{ZIP.name} {'has' if has_rules else 'lacks'} rule tables for {r}, but VARIANT = {VARIANT!r}")
-print(f"variant {VARIANT}: {ZIP.name}, repositories {REPOS}")
+assert len(REPOS) == int(DATASET.removesuffix("repo")), f"{ZIP.name} holds {len(REPOS)} repositories, but DATASET = {DATASET!r}"
+print(f"{DATASET}, variant {VARIANT}: {ZIP.name}, repositories {REPOS}")
 sizes = pd.DataFrame({
     s: {r: len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed" / f"{s}.parquet")) for r in REPOS}
     for s in ("train", "val", "test")
@@ -117,7 +122,7 @@ Same as `02_rt_colab.ipynb`: RT's on-disk format plus `all-MiniLM-L12-v2` embedd
 """)
 
 code(r"""
-PRE = "/content/rt_pre"
+PRE = f"/content/rt_pre_{DATASET}_{VARIANT}"  # the local disk survives a session restart, so another build's leftovers must not be reused
 for r in REPOS:
     if (Path(PRE) / f"grepo-{r}" / "meta.json").exists():
         print("already preprocessed:", r); continue
@@ -134,7 +139,7 @@ for r in REPOS:
 md(r"""
 ## 4. Fine-tune
 
-One model on the `candidate-changed` task of all four repositories. Every context RT samples holds only rows dated strictly before the row being predicted, so a candidate never sees the labels of its own issue's other candidates.
+One model on the `candidate-changed` task of every repository in the zip. Every context RT samples holds only rows dated strictly before the row being predicted, so a candidate never sees the labels of its own issue's other candidates.
 
 `TOTAL_STEPS` sets the budget: about 170 steps is one pass over the training candidates. Validation AUROC is computed every `EVAL_FREQ` steps, the best checkpoint is kept, and training stops early once validation has not improved for `PATIENCE` steps.
 
@@ -143,14 +148,25 @@ The per-step loss goes only to Weights & Biases, which is off, so the cell is qu
 
 code(r"""
 CTX = 1024
-TOTAL_STEPS = 960   # about 5.6 passes; the first run was still improving at 480
+TOTAL_STEPS = 480 if DATASET == "4repo" else 960   # about 2.8 and 2.4 passes over the training candidates
 EVAL_FREQ = 40
 PATIENCE = 240
 TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
-RUN_ID = f"rt-j-{VARIANT}-grepo4-ctx{CTX}-steps{TOTAL_STEPS}"
+RUN_ID = f"rt-j-{VARIANT}-grepo{len(REPOS)}-ctx{CTX}-steps{TOTAL_STEPS}"  # a new repo set never resumes old checkpoints
 TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]
 print(f"{TRAIN_ROWS:,} training candidates, batch 256, {TRAIN_ROWS / 256:.0f} steps per pass; "
       f"{TOTAL_STEPS} steps is {TOTAL_STEPS * 256 / TRAIN_ROWS:.1f} passes. {TOKENS_PER_GPU // CTX} rows per micro-batch.")
+
+import os, shutil
+_os_link = os.link
+
+def _link_or_copy(src, dst, **kwargs):
+    try:
+        _os_link(src, dst, **kwargs)
+    except PermissionError:  # Google Drive's Colab mount does not allow hard links, which rt.train uses to publish checkpoints
+        shutil.copy2(src, dst)
+
+os.link = _link_or_copy
 
 t0 = time.time()
 train(
@@ -260,10 +276,13 @@ display(results.pivot_table(index=["repo", "split"], columns="method", values="R
 print("AUROC on candidates:")
 display(pd.DataFrame(aucs).pivot_table(index=["repo", "split"], columns="method", values="AUROC").round(3))
 
-tag = f"{VARIANT}_ctx{CTX}_steps{TOTAL_STEPS}"
-results.to_csv(f"rt_finetune_{tag}.csv", index=False)
-pd.DataFrame(aucs).assign(best_step=BEST_STEP, train_minutes=round(TRAIN_MINUTES)).to_csv(f"rt_finetune_auroc_{tag}.csv", index=False)
-print(f"saved rt_finetune_{tag}.csv and rt_finetune_auroc_{tag}.csv (download from the Files panel on the left)")
+tag = ("" if DATASET == "4repo" else f"{DATASET}_") + f"{VARIANT}_ctx{CTX}_steps{TOTAL_STEPS}"
+auroc = pd.DataFrame(aucs).assign(best_step=BEST_STEP, train_minutes=round(TRAIN_MINUTES))
+for out in [Path(".")] + ([RUN_DIR] if USE_DRIVE else []):  # Colab's own disk is wiped when the session ends
+    results.to_csv(out / f"rt_finetune_{tag}.csv", index=False)
+    auroc.to_csv(out / f"rt_finetune_auroc_{tag}.csv", index=False)
+print(f"saved rt_finetune_{tag}.csv and rt_finetune_auroc_{tag}.csv (Files panel on the left"
+      + (f"; also in Drive at {RUN_DIR}" if USE_DRIVE else "") + ")")
 """)
 
 md(r"""

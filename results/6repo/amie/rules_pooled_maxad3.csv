@@ -1,0 +1,11 @@
+rule,template,support,head_coverage,std_confidence,body_size,amie_support,amie_std_confidence,amie_body_size,n_links,shape,description
+?i changed ?g  ?g overrides ?f  => ?i changed ?f,overrides^-1,221,0.045623451692815856,0.5103926096997691,433,221,0.510393,433,1,one link,"If the fix changes g, and g overrides f, it also changes f."
+?i changed ?g  ?f overrides ?g  => ?i changed ?f,overrides,345,0.07122213047068539,0.5051244509516838,683,345,0.505124,683,1,one link,"If the fix changes g, and f overrides g, it also changes f."
+?i changed ?g  ?f calls ?g  => ?i changed ?f,calls,448,0.09248554913294797,0.2473771397018222,1811,448,0.247377,1811,1,one link,"If the fix changes g, and f calls g, it also changes f."
+?i changed ?g  ?g calls ?f  => ?i changed ?f,calls^-1,381,0.078654004954583,0.14137291280148423,2695,381,0.141373,2695,1,one link,"If the fix changes g, and g calls f, it also changes f."
+?i changed ?g  ?f sameClass ?g  => ?i changed ?f,sameClass,2643,0.5456234516928159,0.10282446311858076,25704,2643,0.102824,25704,1,one link,"If the fix changes g, and f and g are methods of the same class, it also changes f."
+?i changed ?g  ?f sameFile ?g  => ?i changed ?f,sameFile,4086,0.8435177539223782,0.07629539725515824,53555,4086,0.076295,53555,1,one link,"If the fix changes g, and f and g are in the same file, it also changes f."
+?i changed ?g  ?f cochangeOften ?g  => ?i changed ?f,cochangeOften,294,0.06069364161849711,0.06807131280388978,4319,294,0.068071,4319,1,one link,"If the fix changes g, and f and g changed together in 3 or more earlier commits, it also changes f."
+?i changed ?g  ?f usesClass ?g  => ?i changed ?f,usesClass,1670,0.34475639966969446,0.06751293661060802,24736,1670,0.067513,24736,1,one link,"If the fix changes g, and f uses the class that defines g, it also changes f."
+?i changed ?g  ?g usesClass ?f  => ?i changed ?f,usesClass^-1,2304,0.4756399669694467,0.053464519422657446,43094,2304,0.053465,43094,1,one link,"If the fix changes g, and g uses the class that defines f, it also changes f."
+?i changed ?g  ?f cochange ?g  => ?i changed ?f,cochange,1451,0.2995458298926507,0.04167264998994802,34819,1451,0.041673,34819,1,one link,"If the fix changes g, and f and g changed together in an earlier commit, it also changes f."

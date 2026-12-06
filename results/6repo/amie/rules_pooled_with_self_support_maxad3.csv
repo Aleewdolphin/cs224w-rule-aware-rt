@@ -1,0 +1,11 @@
+rule,template,support,head_coverage,std_confidence,body_size,amie_support,amie_std_confidence,amie_body_size,n_links,shape,description
+?i changed ?g  ?g overrides ?f  => ?i changed ?f,overrides^-1,221,0.045623451692815856,0.5103926096997691,433,221,0.510393,433,1,one link,"If the fix changes g, and g overrides f, it also changes f."
+?i changed ?g  ?f overrides ?g  => ?i changed ?f,overrides,345,0.07122213047068539,0.5051244509516838,683,345,0.505124,683,1,one link,"If the fix changes g, and f overrides g, it also changes f."
+?i changed ?g  ?f calls ?g  => ?i changed ?f,calls,459,0.09475639966969447,0.249185667752443,1842,459,0.249186,1842,1,one link,"If the fix changes g, and f calls g, it also changes f."
+?i changed ?g  ?f cochangeOften ?g  => ?i changed ?f,cochangeOften,1207,0.24917423616845583,0.15151895556113482,7966,1207,0.151519,7966,1,one link,"If the fix changes g, and f and g changed together in 3 or more earlier commits, it also changes f."
+?i changed ?g  ?g calls ?f  => ?i changed ?f,calls^-1,387,0.07989265070189926,0.14139568871026673,2737,387,0.141396,2737,1,one link,"If the fix changes g, and g calls f, it also changes f."
+?i changed ?g  ?f sameClass ?g  => ?i changed ?f,sameClass,2643,0.5456234516928159,0.10282446311858076,25704,2643,0.102824,25704,1,one link,"If the fix changes g, and f and g are methods of the same class, it also changes f."
+?i changed ?g  ?f sameFile ?g  => ?i changed ?f,sameFile,4086,0.8435177539223782,0.07629539725515824,53555,4086,0.076295,53555,1,one link,"If the fix changes g, and f and g are in the same file, it also changes f."
+?i changed ?g  ?f usesClass ?g  => ?i changed ?f,usesClass,1789,0.36932287365813377,0.07132036357837665,25084,1789,0.07132,25084,1,one link,"If the fix changes g, and f uses the class that defines g, it also changes f."
+?i changed ?g  ?f cochange ?g  => ?i changed ?f,cochange,2940,0.6069364161849711,0.060773937489664295,48376,2940,0.060774,48376,1,one link,"If the fix changes g, and f and g changed together in an earlier commit, it also changes f."
+?i changed ?g  ?g usesClass ?f  => ?i changed ?f,usesClass^-1,2378,0.49091659785301406,0.05462522683940919,43533,2378,0.054625,43533,1,one link,"If the fix changes g, and g uses the class that defines f, it also changes f."
