@@ -103,3 +103,13 @@ def test_notebook_04_experiment_loop_publishes_checkpoints_on_drive_in_every_run
             exec("\n".join(ast.unparse(n) for n in attempt.finalbody), scope)
         assert (tmp_path / f"latest_{run}.safetensors").read_text() == "weights"
         assert os.link is drive_link
+
+
+def test_notebook_04_experiment_loop_warns_about_drive_space_and_cleans_up_after_a_saved_run():
+    """A run leaves about 2 GB of resume files on Drive and a full Drive fails without an error: the loop prints the
+    free space before training, and deletes the resume files only after the run is saved as done."""
+    cell = next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
+                if kind == "code" and src.startswith("if EXPERIMENT is not None:") and "train(" in src)
+    space, train = cell.index("runs.drive_space_line(DRIVE)"), cell.index("train(")
+    save, prune = cell.index("runs.save_run(DRIVE"), cell.index("runs.prune_checkpoints(DRIVE, RUN_ID)")
+    assert space < train < save < prune, "space is said before training; checkpoints go only after the run is saved"

@@ -9,6 +9,7 @@ Read `notes/pipeline.md` first; this file is the code behind it. Nothing here tr
     EXPERIMENTS    load_experiment, expand_grid, todo                 the experiment file and its list of runs
     DATASETS       load_dataset, check_dataset, assemble_dataset      exports + rule build + view -> folder for RT
     RUNS           start_run, save_run, list_runs, candidate_frame    the run folder: run.json, per_candidate.parquet
+                   prune_checkpoints, drive_space_line                a done run keeps one checkpoint; free-space warning
     STUB MODEL     stub_scores                                        scores from a hash: tests the pipeline, no GPU
 
 This module is imported from the clone (laptop: the checkout; Colab: /content/repo). It is deliberately NOT
@@ -687,6 +688,46 @@ def save_run(drive: Path, record: dict, per_candidate, log: str = "", **final) -
     record = {**record, **final, "end": now(), "status": "done"}
     drive_write(folder / "run.json", json.dumps(record, indent=2) + "\n", replace_in_unfinished_run=True)
     return record
+
+
+KEPT_CHECKPOINT = "best_clf.safetensors"   # the selected checkpoint: the one file of `checkpoints/` a done run keeps
+LOW_SPACE_GB = 5.0                         # one training run needs about this much free Drive space while it trains
+
+
+def prune_checkpoints(drive: Path, run: str) -> str:
+    """Once a run is done, delete its `checkpoints/` except the selected one, and return a line that says so.
+
+    RT's trainer leaves about 2 GB there (a resume file and several copies of the weights). They are only needed
+    to resume an unfinished run, so a run that is not `done`, or has no selected checkpoint, is left alone.
+    """
+    folder = run_dir(drive, run)
+    ckpts = folder / "checkpoints"
+    record = read_run_json(folder)
+    kept = sorted(ckpts.rglob(KEPT_CHECKPOINT))   # RT's trainer puts it a few folders down, under its own run name
+    if not record or record.get("status") != "done" or len(kept) != 1:
+        return f"checkpoints of {run} left as they are (the run is not done, or does not have exactly one {KEPT_CHECKPOINT})"
+    freed = 0
+    for path in sorted(ckpts.rglob("*"), reverse=True):   # deepest first, so a folder is empty when its turn comes
+        if path == kept[0]:
+            continue
+        if path.is_dir():
+            if not any(path.iterdir()):
+                path.rmdir()
+            continue
+        freed += path.stat().st_size
+        path.unlink()
+    return (f"checkpoints of {run}: kept {KEPT_CHECKPOINT}, deleted {freed / 1e9:.1f} GB of resume files. "
+            f"On Google Drive deleted files sit in the trash and still count until the trash is emptied")
+
+
+def drive_space_line(drive: Path) -> str:
+    """One line with the free space the Drive folder reports, and a warning when a training run may not fit."""
+    free = shutil.disk_usage(drive).free / 1e9
+    line = f"Drive free space: {free:.1f} GB"
+    if free < LOW_SPACE_GB:
+        line += (f". WARNING: under {LOW_SPACE_GB:.0f} GB. A run writes about 2 GB of checkpoints while it trains; if Drive "
+                 f"fills up, files stop uploading without an error. Empty the Drive trash or free space first")
+    return line
 
 
 def fail_run(drive: Path, record: dict, error: str, log: str = "") -> None:

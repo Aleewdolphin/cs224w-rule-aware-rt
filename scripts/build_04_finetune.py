@@ -76,9 +76,9 @@ md(r"""
 
 **The old way (nothing changes):** leave `EXPERIMENT = None` and use the notebook as before (`VARIANT` and `DATASET` in section 2).
 
-**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs/<run_id>/`. It writes no metrics; `05_evaluate.ipynb` computes them. Run all again after a disconnect: finished runs are skipped and an unfinished one resumes. Steps for people: `notes/pipeline.md`.
+**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs/<run_id>/`. A finished run keeps only its selected checkpoint. It writes no metrics; `05_evaluate.ipynb` computes them. Run all again after a disconnect: finished runs are skipped and an unfinished one resumes. Steps for people: `notes/pipeline.md`.
 
-One-time setup for experiment mode: a read-only GitHub token for this repository saved in Colab's Secrets (the key icon on the left) as `GH_TOKEN`, with notebook access switched on; and the shared `CS224W` folder added to your Drive as a shortcut.
+One-time setup for experiment mode: a GitHub token that can read this repository (a classic token with the `repo` scope, unless you own the repository) saved in Colab's Secrets (the key icon on the left) as `GH_TOKEN`, with notebook access switched on; and the shared `CS224W` folder added to your Drive as a shortcut.
 """)
 
 code(r"""
@@ -468,6 +468,8 @@ if EXPERIMENT is not None:
         RECORD = runs.start_run(DRIVE, EXP, RUN, GIT, DS, INFO["view"], repos=REPOS,
                                 gpu=None if STUB else torch.cuda.get_device_name(0))
         runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
+        if not STUB:
+            print(runs.drive_space_line(DRIVE))   # a full Drive stops uploading without an error, so say it before training
         REAL_LINK = os.link   # the train fragment swaps os.link for a copy on Drive; put back after every run (see finally)
         try:
             TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS = 0.0, None, None
@@ -512,6 +514,8 @@ __SCORE_DEFS__
             runs.save_run(DRIVE, RECORD, PER, log="\n".join(LOG) + "\n", train_minutes=round(TRAIN_MINUTES, 1),
                           score_minutes=round((time.time() - t_score) / 60, 1), best_step=BEST_STEP, steps=TOTAL_STEPS)
             print(f"saved {RUN_ID}, status done")
+            if not STUB:
+                print(runs.prune_checkpoints(DRIVE, RUN_ID))   # the resume files are about 2 GB a run and no longer needed
         except BaseException as err:   # also a manual interrupt: the run stays on the to-do list
             runs.fail_run(DRIVE, RECORD, f"{type(err).__name__}: {err}", log="\n".join(LOG) + "\n")
             raise

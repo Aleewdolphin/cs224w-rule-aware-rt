@@ -358,3 +358,36 @@ def test_save_run_checks_the_per_candidate_table(world):
     record = runs.start_run(world["drive"], exp, runs.todo(exp, GIT, world["drive"])["next"], GIT, ds, "plain")
     with pytest.raises(PipelineError, match="missing columns"):
         runs.save_run(world["drive"], record, pd.DataFrame({"repo": ["a"]}))
+
+
+def test_a_done_run_keeps_only_its_selected_checkpoint(tmp_path):
+    folder = tmp_path / "runs" / "exp__plain__s0__ab12cd3"
+    ckpts = folder / "checkpoints" / "rt-j-run"
+    ckpts.mkdir(parents=True)
+    for name in ("resume.pt", "steps=20.safetensors"):
+        (ckpts / name).write_bytes(b"x" * 1000)
+    (folder / "checkpoints" / "resume.pt").write_bytes(b"x" * 1000)
+    runs.drive_write(folder / "run.json", json.dumps({"status": "running"}))
+
+    assert "left as they are" in runs.prune_checkpoints(tmp_path, folder.name), "an unfinished run needs its resume files"
+    assert (ckpts / "resume.pt").exists()
+
+    runs.drive_write(folder / "run.json", json.dumps({"status": "done"}), replace_in_unfinished_run=True)
+    assert "left as they are" in runs.prune_checkpoints(tmp_path, folder.name), "no selected checkpoint: nothing is deleted"
+    assert (ckpts / "resume.pt").exists()
+
+    (ckpts / runs.KEPT_CHECKPOINT).write_bytes(b"best")   # where RT's trainer puts it: under its own run name
+    (folder / "per_candidate.parquet").write_bytes(b"scores")
+    line = runs.prune_checkpoints(tmp_path, folder.name)
+    assert "kept best_clf.safetensors" in line and "trash" in line
+    assert sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*")) == [
+        "checkpoints", "checkpoints/rt-j-run", "checkpoints/rt-j-run/best_clf.safetensors", "per_candidate.parquet", "run.json"]
+    assert (ckpts / runs.KEPT_CHECKPOINT).read_bytes() == b"best"
+
+
+def test_low_drive_space_is_said_before_training(tmp_path, monkeypatch):
+    monkeypatch.setattr(runs.shutil, "disk_usage", lambda path: type("u", (), {"free": 40e9})())
+    assert runs.drive_space_line(tmp_path) == "Drive free space: 40.0 GB"
+    monkeypatch.setattr(runs.shutil, "disk_usage", lambda path: type("u", (), {"free": 0.4e9})())
+    line = runs.drive_space_line(tmp_path)
+    assert line.startswith("Drive free space: 0.4 GB. WARNING") and "without an error" in line

@@ -88,7 +88,7 @@ NOTEBOOK_CELLS = [
 
 **CS224W project: Rule-Aware Relational Transformers for Repository-Level Issue Localization**
 
-Run all. It needs no GPU. It checks the two things experiment mode needs in Colab: the `GH_TOKEN` secret (a read-only GitHub token for this repository, saved under the key icon on the left with notebook access on) and the shared `CS224W` folder in your Drive (right-click the shared folder, Organize, Add shortcut, My Drive). Then it prints what it found: the branch and commit, the Drive folders, the builds and the datasets. Anything missing is named at the end, with what to do. On a laptop the same check is `python scripts/check_setup.py`. Steps for people: `notes/pipeline.md`."""),
+Run all. It needs no GPU. It checks the two things experiment mode needs in Colab: the `GH_TOKEN` secret (a GitHub token that can read this repository: a classic token with the `repo` scope unless you own the repository, saved under the key icon on the left with notebook access on) and the shared `CS224W` folder in your Drive (right-click the shared folder, Organize, Add shortcut, My Drive). Then it prints what it found: the branch and commit, the Drive folders, the builds and the datasets. Anything missing is named at the end, with what to do. On a laptop the same check is `python scripts/check_setup.py`. Steps for people: `notes/pipeline.md`."""),
     ("code", """BRANCH = "main"   # the branch to check
 GITHUB_REPO = "Aleewdolphin/cs224w-rule-aware-rt\""""),
     ("code", """import subprocess
@@ -101,14 +101,14 @@ if IN_COLAB:
     try:
         token = userdata.get("GH_TOKEN")
     except Exception:
-        raise RuntimeError("no GH_TOKEN secret: add a read-only GitHub token under the key icon on the left, with notebook access on") from None
+        raise RuntimeError("no GH_TOKEN secret: add a GitHub token that can read this repository (classic, `repo` scope) under the key icon on the left, with notebook access on") from None
     REPO_DIR = Path("/content/repo")
     steps = ([["git", "clone", "--quiet", f"https://{token}@github.com/{GITHUB_REPO}.git", str(REPO_DIR)]] if not REPO_DIR.exists() else []) + [
         ["git", "-C", str(REPO_DIR), "fetch", "--quiet", "origin"],
         ["git", "-C", str(REPO_DIR), "checkout", "--quiet", "-B", BRANCH, f"origin/{BRANCH}"]]
     for step in steps:
         if subprocess.run(step, capture_output=True).returncode:
-            raise RuntimeError("git could not read the repository. Check BRANCH and that the GH_TOKEN secret can read this repository.")
+            raise RuntimeError("git could not read the repository. Check BRANCH and that the GH_TOKEN secret can read this repository (a fine-grained token works only for the repository owner; use a classic token with the `repo` scope).")
     print("GH_TOKEN works: cloned", BRANCH)
     drive.mount("/content/drive")
 else:
