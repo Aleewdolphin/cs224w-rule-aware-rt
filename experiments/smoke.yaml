@@ -1,4 +1,4 @@
-# End-to-end smoke test on Colab with the real RT-J: about 15 minutes on a T4 or L4, under $1.
+# End-to-end smoke test on Colab with the real RT-J: about 12 minutes on an L4 (a T4 is refused), under $1.
 # It checks the plumbing (clone, Drive, dataset, training, scoring, saving, resuming), not the model:
 # 20 training steps on about 20 issues of twine. Never recorded. Steps: notes/pipeline.md, "Smoke test".
 dataset: dev4
