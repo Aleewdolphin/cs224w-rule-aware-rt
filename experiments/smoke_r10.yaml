@@ -1,0 +1,12 @@
+# Colab smoke test of choosing the checkpoint by validation Recall@10 (select_by: val_r10), the same plumbing test
+# as smoke.yaml: twine only, about 20 issues, context 256, 20 steps, so there are checks at steps 10 and 20 to
+# choose from. Its numbers mean nothing. Pass: run.json has val_checks for both steps and best_step is one of them.
+dataset: dev4
+smoke: true
+model: {init: rt-j, train: true, ctx: 256, steps: 20, select_by: val_r10, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}}
+  seed: [0]
+baseline_arm: plain
+outcome:

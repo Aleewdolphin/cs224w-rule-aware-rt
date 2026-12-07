@@ -427,9 +427,12 @@ SCORE_LOAD, SCORE_DEFS = _load, _defs
 assert _settings and _load and _loop
 
 # The same training call as the legacy cell, with three things taken from the experiment instead of fixed:
-# the seed, the local context sizes (none above the context size), and which repositories are trained on.
+# the seed, the local context sizes (none above the context size), which repositories are trained on, and (for
+# select_by: val_r10) keeping every check.
 EXP_TRAIN = swap(TRAIN_BODY, "swa_momentum=0.9999, seed=0,", "swa_momentum=0.9999, seed=SEED,")
 EXP_TRAIN = swap(EXP_TRAIN, "local_ctx_size_list=[128, 256, 512, 1024]", "local_ctx_size_list=[c for c in (128, 256, 512, 1024) if c <= CTX]")
+# every check, for selection after training
+EXP_TRAIN = swap(EXP_TRAIN, "keep_all_ckpts=False", 'keep_all_ckpts=SELECT_BY == "val_r10"')
 EXP_TRAIN = swap(EXP_TRAIN, 'TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]',
                  'TASKS = [(f"grepo-{r}", "candidate-changed") for r in TRAIN_REPOS]')
 EXP_SCORE_DEFS = swap(SCORE_DEFS, "shuffle_seed=0, context_seed=0,", "shuffle_seed=0, context_seed=EVAL_SEED,")
@@ -437,7 +440,7 @@ EXP_SCORE_DEFS = swap(SCORE_DEFS, "shuffle_seed=0, context_seed=0,", "shuffle_se
 md(r"""
 ## Experiment mode: every run of the experiment
 
-Skipped the old way. For each run that is not finished: cell "data" (put the dataset together and apply the run's view), "train" (the same call as section 4, with the experiment's context size, steps and seed; skipped for the stub model), "score + save" (a score for every validation and test candidate, saved with `run.json`). Then the next run, until the list is empty. Validation Recall@K is printed for direction only; the numbers to report come from `05_evaluate.ipynb`.
+Skipped the old way. For each run that is not finished: cell "data" (put the dataset together and apply the run's view), "train" (the same call as section 4, with the experiment's context size, steps and seed; skipped for the stub model), "select" (with `select_by: val_r10`, the default: RT's trainer keeps every check and runs the whole budget, then every weight-averaged check is scored on the validation issues and the one with the best Recall@10 is used, a tie going to the earlier check; the table of checks goes into `run.json`, with `best_at_end` when the last check won), "score + save" (a score for every validation and test candidate, saved with `run.json`). Then the next run, until the list is empty. Validation Recall@K is printed for direction only; the numbers to report come from `05_evaluate.ipynb`.
 """)
 
 code(r"""
@@ -469,11 +472,9 @@ if EXPERIMENT is not None:
                                 gpu=None if STUB else torch.cuda.get_device_name(0))
         runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
         RESUME_ON_DRIVE = EXP["resume_on_drive"]
-        if RESUME_ON_DRIVE and not STUB:
-            print(runs.drive_space_line(DRIVE))   # a full Drive stops uploading without an error, so say it before training
         REAL_LINK = os.link   # the train fragment swaps os.link for a copy on Drive; put back after every run (see finally)
         try:
-            TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS = 0.0, None, None
+            TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS, SELECTION = 0.0, None, None, {}
             t_score = time.time()
             if STUB:
                 PER = pd.concat([runs.candidate_frame(DATA, r, TIERS[r]) for r in REPOS], ignore_index=True)
@@ -487,17 +488,50 @@ __PREPROCESS__
                 TRAIN_ROWS = int(sum(len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed" / "train.parquet")) for r in TRAIN_REPOS))
                 TOTAL_STEPS = EXP["model"]["steps"] or max(1, round(EXP["model"]["passes"] * TRAIN_ROWS / 256))
                 EVAL_FREQ = min(40, max(1, TOTAL_STEPS // 2))
-                PATIENCE = min(240, TOTAL_STEPS)
+                SELECT_BY = EXP["model"]["select_by"]
+                # RT's trainer selects and stops early only by AUROC. For val_r10 it keeps every check instead
+                # (keep_all_ckpts below) and runs the whole budget; the check is chosen after training ("select").
+                PATIENCE = None if SELECT_BY == "val_r10" else min(240, TOTAL_STEPS)
                 TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
                 # RT's trainer saves and resumes here: this machine's disk (gone when the session ends), or the run folder on Drive
                 OUT_ROOT = str((runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID) / "checkpoints")
+                if RESUME_ON_DRIVE:   # a full Drive stops uploading without an error, so say it before training
+                    NEED_GB = runs.training_space_gb(TOTAL_STEPS, EVAL_FREQ, SELECT_BY)
+                    print(runs.drive_space_line(DRIVE, need_gb=NEED_GB))
 __TRAIN__
                 say(f"trained {TOTAL_STEPS} steps at context {CTX} in {TRAIN_MINUTES:.0f} minutes")
                 runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
-                # ---- score
                 t_score = time.time()
-__SCORE_LOAD__
 __SCORE_DEFS__
+                # ---- select (select_by: val_r10): score every weight-averaged check on validation, publish the best
+                if SELECT_BY == "val_r10":
+                    CHECKS = runs.rt_checks(RUN_DIR)
+                    VAL = {r: runs.candidate_frame(DATA, r, TIERS[r]) for r in TRAIN_REPOS}
+                    VAL = {r: f[f.split == "val"] for r, f in VAL.items() if (f.split == "val").any()}
+                    rows = []
+                    for at in range(0, len(CHECKS), 4):   # four models on the GPU at a time
+                        group = CHECKS[at:at + 4]
+                        nets = {f"step {s}": RelationalTransformer.from_pretrained(str(p), device="cuda").to(torch.bfloat16)
+                                for s, p in group}
+                        both = pd.concat([VAL[r].merge(predict(nets, r, "val")[["candidate_id", *nets]],
+                                                       on="candidate_id", validate="one_to_one") for r in VAL],
+                                         ignore_index=True)
+                        for s, _ in group:
+                            rec = evaluation.issue_recalls(both.assign(score=both[f"step {s}"]))
+                            rows.append({"step": s, **{f"val_R@{k}": float(rec[f"R@{k}"].mean()) for k in (1, 5, 10)}})
+                        del nets
+                        torch.cuda.empty_cache()
+                    CHECK_TABLE = pd.DataFrame(rows)
+                    SELECTION = runs.selection_record(CHECK_TABLE, runs.select_check(CHECK_TABLE))
+                    runs.publish_selected(RUN_DIR, SELECTION["best_step"])
+                    say("validation Recall@10 per check: "
+                        + ", ".join(f"step {c['step']} {c['val_R@10']:.3f}" for c in SELECTION["val_checks"]))
+                    LAST = ". It is the LAST check: the budget was too small; raise it for every arm"
+                    say(f"selected by validation Recall@10: step {SELECTION['best_step']} "
+                        f"({SELECTION['best_val_r10']:.3f})" + (LAST if SELECTION["best_at_end"] else ""))
+                # ---- score
+__SCORE_LOAD__
+                assert not SELECTION or BEST_STEP == SELECTION["best_step"], "best_clf is not the selected check"
                 frames = []
                 for repo in REPOS:
                     frame = runs.candidate_frame(DATA, repo, TIERS[repo])
@@ -516,7 +550,8 @@ __SCORE_DEFS__
                 + ", ".join(f"R@{k} {val[f'R@{k}'].mean():.3f}" for k in (1, 5, 10)) + f" over {len(val)} issues")
             LOG.append(f"saved {RUN_ID}, status done")
             runs.save_run(DRIVE, RECORD, PER, log="\n".join(LOG) + "\n", train_minutes=round(TRAIN_MINUTES, 1),
-                          score_minutes=round((time.time() - t_score) / 60, 1), best_step=BEST_STEP, steps=TOTAL_STEPS)
+                          score_minutes=round((time.time() - t_score) / 60, 1), steps=TOTAL_STEPS,
+                          **{"best_step": BEST_STEP, **SELECTION})
             print(f"saved {RUN_ID}, status done")
             if not STUB:
                 print(runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"]))   # about 2 GB a run, no longer needed

@@ -195,7 +195,6 @@ def test_grid_expands_arms_then_seeds_and_shards_split_it(world):
     ({"cache": True}, "cache: true"),
     ({"model": {"init": "run:exp__plain__s0__ab12cd3"}}, "re-scoring"),
     ({"model": {"init": "rt-j", "train": False, "steps": 10}}, "zero-shot"),
-    ({"model": {"select_by": "val_r10"}}, "select_by"),
 ])
 def test_switches_that_are_not_switched_on_are_refused(world, changes, message):
     name = write_experiment(world, "later", **changes)
@@ -441,3 +440,90 @@ def test_low_drive_space_is_said_before_training(tmp_path, monkeypatch):
     monkeypatch.setattr(runs.shutil, "disk_usage", lambda path: type("u", (), {"free": 0.4e9})())
     line = runs.drive_space_line(tmp_path)
     assert line.startswith("Drive free space: 0.4 GB. WARNING") and "without an error" in line
+
+
+# ---------------------------------------------------------------------------------------------------
+# choosing the checkpoint by validation Recall@10 (the team's choice, notes/experiment_protocol.md)
+# ---------------------------------------------------------------------------------------------------
+
+def test_checkpoints_are_chosen_by_validation_recall_at_10_unless_the_file_says_auroc(world):
+    assert runs.load_experiment("exp", world["root"])["model"]["select_by"] == "val_r10"
+    old = runs.load_experiment(write_experiment(world, "old", model={"select_by": "val_auroc"}), world["root"])
+    assert old["model"]["select_by"] == "val_auroc", "experiment files run before the change keep their meaning"
+    new = runs.load_experiment("exp", world["root"])
+    assert runs.config_of(old) != runs.config_of(new), "a different selection is a different run"
+    with pytest.raises(PipelineError, match="select_by must be one of val_r10, val_auroc"):
+        runs.load_experiment(write_experiment(world, "bad", model={"select_by": "val_mrr"}), world["root"])
+
+
+def test_every_committed_experiment_that_trains_names_its_selection():
+    """The default changed from val_auroc to val_r10: an experiment file that trained RT without naming its
+    selection would silently change meaning. Every committed one must say which it uses."""
+    root = Path(__file__).resolve().parents[1]
+    for path in sorted((root / "experiments").glob("*.yaml")):
+        model = (yaml.safe_load(path.read_text()) or {}).get("model") or {}
+        if model.get("init", "rt-j") != "stub":
+            assert "select_by" in model, f"{path.name} trains RT but does not name select_by"
+
+
+def make_checks(folder: Path, steps=(40, 80, 400, 960), live=True) -> Path:
+    """What RT's trainer leaves with keep_all_ckpts=True: live and weight-averaged (swa_) weights per check."""
+    folder.mkdir(parents=True)
+    for s in steps:
+        (folder / f"swa_steps={s}.safetensors").write_text(f"swa weights at {s}")
+        if live:
+            (folder / f"steps={s}.safetensors").write_text(f"live weights at {s}")
+    (folder / "best_clf.safetensors").write_text("chosen by AUROC")
+    (folder / "latest_swa.safetensors").write_text("latest")
+    return folder
+
+
+def test_rt_checks_lists_the_weight_averaged_checkpoints_in_step_order(tmp_path):
+    folder = make_checks(tmp_path / "run", steps=(400, 40, 960, 80))
+    assert [(s, p.name) for s, p in runs.rt_checks(folder)] == [
+        (40, "swa_steps=40.safetensors"), (80, "swa_steps=80.safetensors"),
+        (400, "swa_steps=400.safetensors"), (960, "swa_steps=960.safetensors")], "numeric order, swa only"
+    with pytest.raises(PipelineError, match="no weight-averaged checkpoints"):
+        runs.rt_checks(make_checks(tmp_path / "empty", steps=()))
+
+
+def test_select_check_takes_the_best_recall_and_the_earlier_check_on_a_tie():
+    table = pd.DataFrame({"step": [40, 80, 120, 160], "val_R@10": [0.30, 0.42, 0.42, 0.41]})
+    assert runs.select_check(table) == 80
+    assert runs.select_check(table.iloc[::-1]) == 80, "row order does not matter"
+    with pytest.raises(PipelineError, match="no validation"):
+        runs.select_check(table.iloc[:0])
+    with pytest.raises(PipelineError, match="missing"):
+        runs.select_check(table.assign(**{"val_R@10": [0.3, None, 0.4, 0.4]}))
+
+
+def test_the_selected_check_is_published_as_the_one_checkpoint_everything_downstream_reads(tmp_path):
+    folder = make_checks(tmp_path / "run")
+    path = runs.publish_selected(folder, 400)
+    assert path == folder / runs.KEPT_CHECKPOINT and path.read_text() == "swa weights at 400"
+    assert (folder / "swa_steps=400.safetensors").exists(), "a copy, so the check table stays complete"
+    with pytest.raises(PipelineError, match="no checkpoint for step 123"):
+        runs.publish_selected(folder, 123)
+
+
+def test_selection_summary_says_where_the_best_check_fell():
+    table = pd.DataFrame({"step": [40, 80, 120], "val_R@1": [0.1, 0.12, 0.11], "val_R@5": [0.2, 0.3, 0.3],
+                          "val_R@10": [0.30, 0.42, 0.40]})
+    out = runs.selection_record(table, 80)
+    assert out["best_step"] == 80 and out["best_at_end"] is False and out["best_val_r10"] == 0.42
+    assert out["val_checks"][1] == {"step": 80, "val_R@1": 0.12, "val_R@5": 0.3, "val_R@10": 0.42}
+    json.dumps(out)   # goes into run.json
+    late = runs.selection_record(table.assign(**{"val_R@10": [0.3, 0.4, 0.45]}), 120)
+    assert late["best_at_end"] is True, "the budget was too small: the protocol raises it for every arm"
+
+
+def test_drive_space_line_takes_the_space_a_run_needs(tmp_path, monkeypatch):
+    monkeypatch.setattr(runs.shutil, "disk_usage", lambda path: type("u", (), {"free": 6e9})())
+    assert "WARNING" not in runs.drive_space_line(tmp_path)
+    assert "WARNING: under 9 GB" in runs.drive_space_line(tmp_path, need_gb=9.0)
+
+
+def test_training_space_counts_every_check_when_all_are_kept():
+    assert runs.training_space_gb(total_steps=960, eval_freq=40, select_by="val_auroc") == runs.LOW_SPACE_GB
+    need = runs.training_space_gb(total_steps=960, eval_freq=40, select_by="val_r10")
+    assert need == pytest.approx(runs.LOW_SPACE_GB + 25 * 2 * runs.CHECKPOINT_GB)
