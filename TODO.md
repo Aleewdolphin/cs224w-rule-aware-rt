@@ -12,7 +12,7 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 
 ### Medium
 
-- [ ] **Choose RT checkpoints by validation Recall@10, not AUROC** (owner: Annie; notebook 04 section 4)
+- [ ] **Choose RT checkpoints by validation Recall@10, not AUROC** (owner: Annie; notebook 04 section 4). Notebook 06 already selects by validation Recall@10.
   AUROC rewards ranking all candidates of all issues, Recall@10 only each issue's top 10, and the two disagree (jupyter-ai test: AUROC 0.68 with rules vs 0.60 plain, Recall@10 0.298 vs 0.314). Also train longer: the rules run's best checkpoint was its last step (480).
   Pipeline: the experiment file has the switch `select_by: val_r10`, refused as "not available yet" until it is built and tested on Colab; `steps` is a setting of the experiment file.
 
@@ -58,6 +58,7 @@ Open work items. Add your name when you pick one up; delete it (or move it to "D
 - [x] **Rule-consistency penalty**: `rule_aware_rt/losses.py`: `rule_semantic_loss` plus the rule-free `count_semantic_loss`, presets per experiment, and `rule_links_by_issue` reading notebook 03's tables (PR #6).
 - [ ] **Run the rule loss glue on a real notebook 03 export**: tested on tables with the export's exact columns only; needs Java and the AMIE jar locally.
 - [ ] **Training step that scores whole issues** (with Annie): every loss except plain BCE needs it; RT's `rt.train` samples rows independently.
+  Built: `rule_aware_rt/issue_training.py` and notebook 06 (`scripts/build_06_issue_train.py`). Tested on CPU with a stub model (exact chunked gradients, RT's optimizer recipe and weight average, selection, resume) and against RT's real sampler on twine (every row aligned with its label). **Not yet run on a GPU**: RT-J's attention has no CPU backward. Next: one `PLAIN_RT` run in notebook 06, which should land near notebook 04's plain RT (0.442) before the other rows mean anything; then `RT_NO_RULES`, then the rules rows, 2-3 seeds each.
 - [ ] **Step loss for next-function prediction, with STOP**: `listwise_loss` covers step 0 without STOP.
 - [ ] **Evaluation on the unseen-repository test set**: the repositories aren't chosen yet. Pipeline: datasets already carry a tier per repository (`familiar` / `unseen`), unseen repositories are refused in a rule pool, and their numbers are shown only for runs whose commit is on main.
 - [ ] **Ablation runner and significance tests across seeds**: `paired_comparison` covers issue-level tests; no runner, no repeated seeds yet. Pipeline: the runner is an experiment file (`grid: arm x seed`) run by notebook 04; notebook 05 / `rule_aware_rt/evaluation.py` report mean ± sd over seeds and the paired test against `baseline_arm`. Owen to check the statistics.
