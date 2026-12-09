@@ -193,3 +193,13 @@ def test_notebook_04_selection_block_picks_the_best_check_on_validation(tmp_path
     assert (run_dir / "best_clf.safetensors").read_text() == "80"
     assert [c["val_R@10"] for c in scope["SELECTION"]["val_checks"]] == [0.0, 1.0, 0.0]
     assert any("step 80" in line for line in said)
+
+
+def test_notebook_04_runs_zero_shot_without_training_or_checkpoints():
+    """`train: false`: no training, no checkpoint selection, no training files to keep or delete; RT-J is scored."""
+    cell = experiment_cell()
+    train_gate = cell.index('if EXP["model"]["train"]:')
+    assert train_gate < cell.index("train(") < cell.index('tuned_model, best_path = base_model, None')
+    assert 'SELECT_BY = EXP["model"]["select_by"] if EXP["model"]["train"] else None' in cell
+    assert 'if EXP["keep_checkpoint"] and EXP["model"]["train"] and not RESUME_ON_DRIVE:' in cell
+    assert 'if not STUB and EXP["model"]["train"]:' in cell
