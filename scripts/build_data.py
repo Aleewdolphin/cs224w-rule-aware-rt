@@ -7,6 +7,9 @@
     python scripts/build_data.py --publish --dataset dev4          # copy the dataset's builds to the shared Drive,
                                                                    #     and save the baselines as runs
     python scripts/build_data.py --legacy-zip --dataset dev4       # the old single-zip layout, for notebook 04's old way
+    python scripts/build_data.py --all-missing --shortlist smoothing-300                      # exports with another
+    python scripts/build_data.py --rules pool-dev6 --dataset dev6-sm300 --shortlist smoothing-300  # shortlist, and
+                                                                   #     their dataset (exports and rules both renamed)
 
 This script does not reimplement the notebooks. It executes them with nbconvert, one process per repository, and
 does the bookkeeping around them: names (`<repo>_<date>_<commit>`), fingerprint, sha256, zip, dataset file.
@@ -24,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -92,14 +96,31 @@ def export_folder(repo: str, export_id: str) -> Path:
     return work_dir() / "repos" / repo / export_id / f"grepo-{repo}"
 
 
-def local_export(repo: str, git: dict) -> str | None:
+def new_export_id(repo: str, git: dict, shortlist: str | None) -> str:
+    """`<repo>_<date>_<commit7>`, or `<repo>_<date>-<shortlist>_<commit7>` for another shortlist."""
+    export_id = runs.build_id(repo, git)
+    if shortlist:
+        stem, commit = export_id.rsplit("_", 1)
+        export_id = f"{stem}-{shortlist}_{commit}"
+    return export_id
+
+
+def shortlist_of(folder: Path) -> str | None:
+    """The shortlist an export was built with: None for the proposal's (exports from before --shortlist say nothing)."""
+    steps = json.loads((folder / "provenance.json").read_text())["steps"]
+    return None if steps[0].get("shortlist", "neighbours") == "neighbours" else steps[0]["shortlist"]
+
+
+def local_export(repo: str, git: dict, shortlist: str | None = None) -> str | None:
     """The id of an export of `repo` on this machine that the current code would build again unchanged, if any.
 
-    That is an export built at this commit, or at an earlier commit since which notebook 01 has not changed.
-    An export from uncommitted changes (-dirty) counts only for the same uncommitted checkout.
+    That is an export with this shortlist built at this commit, or at an earlier commit since which notebook 01 has
+    not changed. An export from uncommitted changes (-dirty) counts only for the same uncommitted checkout.
     """
     tag, current = runs.commit_tag(git), []
     for marker in (work_dir() / "repos" / repo).glob(f"{repo}_*/grepo-{repo}/fingerprint.txt"):
+        if shortlist_of(marker.parent) != shortlist:
+            continue
         export_id = marker.parent.parent.name
         built_at = export_id.rsplit("_", 1)[-1]
         if built_at == tag or (not built_at.endswith("-dirty") and not git["dirty"] and subprocess.run(
@@ -109,19 +130,20 @@ def local_export(repo: str, git: dict) -> str | None:
     return max(current)[1] if current else None
 
 
-def build_export(repo: str, git: dict) -> dict:
-    existing = local_export(repo, git)
+def build_export(repo: str, git: dict, shortlist: str | None = None) -> dict:
+    existing = local_export(repo, git, shortlist)
     if existing:
         return {"repo": repo, "status": "exists", "id": existing, "minutes": 0.0}
-    export_id = runs.build_id(repo, git)
+    export_id = new_export_id(repo, git, shortlist)
     out = work_dir() / "repos" / repo / export_id
     if out.exists():
         shutil.rmtree(out)   # a failed earlier attempt
-    ok, minutes, err = execute(NB01, RUNS_DIR / f"{repo}.ipynb",
-                               {"GREPO_REPO": repo, "GREPO_OUT": str(out), "GIT_COMMIT": runs.commit_tag(git)})
+    saved_as = RUNS_DIR / (f"{repo}-{shortlist}.ipynb" if shortlist else f"{repo}.ipynb")
+    ok, minutes, err = execute(NB01, saved_as, {"GREPO_REPO": repo, "GREPO_OUT": str(out), "GIT_COMMIT": runs.commit_tag(git),
+                                                "GREPO_SHORTLIST": shortlist or ""})
     folder = export_folder(repo, export_id)
-    if ok and "RelBench validation: PASSED" not in (RUNS_DIR / f"{repo}.ipynb").read_text(encoding="utf-8"):
-        ok, err = False, "RelBench validation did not pass: see notebooks/runs/" + f"{repo}.ipynb"
+    if ok and "RelBench validation: PASSED" not in saved_as.read_text(encoding="utf-8"):
+        ok, err = False, f"RelBench validation did not pass: see notebooks/runs/{saved_as.name}"
     if not ok or not (folder / "fingerprint.txt").exists():
         return {"repo": repo, "status": "failed", "id": export_id, "minutes": minutes, "error": err or "no fingerprint.txt"}
     fingerprint = (folder / "fingerprint.txt").read_text().strip()
@@ -150,11 +172,12 @@ def describe_export(repo: str, folder: Path) -> str:
             f"fingerprint {(folder / 'fingerprint.txt').read_text().strip()[:12]}")
 
 
-def build_exports(repos: list[str], jobs: int, git: dict) -> bool:
-    print(f"building {len(repos)} export(s) at {runs.commit_tag(git)}, {jobs} at a time: {', '.join(repos)}")
+def build_exports(repos: list[str], jobs: int, git: dict, shortlist: str | None = None) -> bool:
+    print(f"building {len(repos)} export(s) at {runs.commit_tag(git)}, {jobs} at a time"
+          f"{f', shortlist {shortlist}' if shortlist else ''}: {', '.join(repos)}")
     results = []
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        futures = {pool.submit(build_export, repo, git): repo for repo in repos}
+        futures = {pool.submit(build_export, repo, git, shortlist): repo for repo in repos}
         for fut in as_completed(futures):
             r = fut.result()
             results.append(r)
@@ -172,29 +195,33 @@ def build_exports(repos: list[str], jobs: int, git: dict) -> bool:
     return not failed
 
 
-def missing_repos(git: dict) -> list[str]:
+def missing_repos(git: dict, shortlist: str | None = None) -> list[str]:
     repos = sorted({r for pool in load_pools().values() for r in pool})
-    return [r for r in repos if not local_export(r, git)]
+    return [r for r in repos if not local_export(r, git, shortlist)]
 
 
 # =====================================================================================================
 # rule builds: notebook 03, once per pool
 # =====================================================================================================
 
-def resolve_export(repo: str, git: dict, base: dict | None) -> dict:
+def resolve_export(repo: str, git: dict, base: dict | None, shortlist: str | None = None) -> dict:
     """Which export of `repo` a new dataset uses: the one built here at this commit, else the one in --exports-from."""
-    export_id = local_export(repo, git)
+    export_id = local_export(repo, git, shortlist)
     sha = None
     if export_id is None and base is not None and repo in base["exports"]:
         export_id, sha = base["exports"][repo]["id"], base["exports"][repo].get("sha256")
     if export_id is None:
+        flag = f" --shortlist {shortlist}" if shortlist else ""
         raise PipelineError(
             f"no export of {repo} made by the current notebook 01 on this machine. Either build one "
-            f"(python scripts/build_data.py --repo {repo}) or reuse the export of an existing dataset "
+            f"(python scripts/build_data.py --repo {repo}{flag}) or reuse the export of an existing dataset "
             "(add --exports-from <dataset>).")
     folder = export_folder(repo, export_id)
     if not folder.exists():   # built elsewhere: take it from Drive
         folder = runs.fetch_build(runs.export_zip(runs.drive_root(), repo, export_id), sha)
+    if shortlist_of(folder) != shortlist:
+        raise PipelineError(f"export {export_id} of {repo} has shortlist {shortlist_of(folder) or 'neighbours'}, "
+                            f"not {shortlist or 'neighbours'}")
     sha_file = Path(str(work_dir() / "repos" / repo / export_id) + ".zip.sha256")
     if sha is None and sha_file.exists():
         sha = sha_file.read_text().strip()
@@ -224,7 +251,7 @@ def describe_rules(folder: Path, manifest: dict, repos: list[str]) -> None:
 
 
 def build_rules(pool: str, dataset: str, repos: list[str] | None, exports_from: str | None, unseen: list[str],
-                git: dict) -> None:
+                git: dict, shortlist: str | None = None) -> None:
     pools = load_pools()
     if pool not in pools:
         raise PipelineError(f"configs/pools.yaml has no pool {pool!r}. Pools: {', '.join(pools)}")
@@ -240,9 +267,11 @@ def build_rules(pool: str, dataset: str, repos: list[str] | None, exports_from: 
         raise PipelineError(f"{not_mined} are not in pool {pool}: add them to a pool, or list them under --unseen")
 
     base = runs.load_dataset(exports_from, ROOT) if exports_from else None
-    exports = {r: resolve_export(r, git, base) for r in repos}
-    rule_id = runs.build_id(pool, git)
-    for old in sorted((work_dir() / "rules").glob(f"{pool}_*_{runs.commit_tag(git)}/manifest.json")):
+    exports = {r: resolve_export(r, git, base, shortlist) for r in repos}
+    # rule links join shortlisted functions, so a build for another shortlist gets its own name
+    name = f"{pool}-{shortlist}" if shortlist else pool
+    rule_id = runs.build_id(name, git)
+    for old in sorted((work_dir() / "rules").glob(f"{name}_*_{runs.commit_tag(git)}/manifest.json")):
         rule_id = old.parent.name   # built on an earlier day at this commit
     out = work_dir() / "rules" / rule_id
     applied = {r: e["id"] for r, e in exports.items()}
@@ -281,7 +310,8 @@ def build_rules(pool: str, dataset: str, repos: list[str] | None, exports_from: 
           "rules": rule_id, "rules_sha256": runs.sha256_file(zip_path)}
     runs.check_dataset({**ds, "name": dataset}, manifest)
     path = ROOT / "datasets" / f"{dataset}.yaml"
-    text = (f"# Written by: python scripts/build_data.py --rules {pool} --dataset {dataset}\n"
+    flag = f" --shortlist {shortlist}" if shortlist else ""
+    text = (f"# Written by: python scripts/build_data.py --rules {pool} --dataset {dataset}{flag}\n"
             "# Which export of each repository, and which rule build. Never edit this file once a run has used it:\n"
             "# copy it to a new name instead (notes/pipeline.md).\n" + yaml.safe_dump(ds, sort_keys=False))
     if path.exists() and yaml.safe_load(path.read_text()) != ds:
@@ -417,16 +447,21 @@ def main() -> None:
     p.add_argument("--publish", action="store_true", help="copy the dataset's builds to Drive and save its baselines as runs")
     p.add_argument("--baselines", action="store_true", help="only save the dataset's baselines as runs on Drive")
     p.add_argument("--legacy-zip", action="store_true", help="write the dataset as the old plain and rules zips")
+    p.add_argument("--shortlist", metavar="SPEC",
+                   help="with --repo, --all-missing, --rules: another shortlist than the proposal's, smoothing-<N> "
+                        "(top N by graph smoothing) or tfidf-<N> (top N by TF-IDF)")
     args = p.parse_args()
+    if args.shortlist and not re.fullmatch(r"(smoothing|tfidf)-[1-9][0-9]*", args.shortlist):
+        p.error(f"--shortlist {args.shortlist}: expected smoothing-<N> or tfidf-<N>, e.g. smoothing-300")
     git = runs.git_info(ROOT)
     did = False
     try:
-        repos = list(args.repo) + (missing_repos(git) if args.all_missing else [])
+        repos = list(args.repo) + (missing_repos(git, args.shortlist) if args.all_missing else [])
         if repos:
             did = True
             if git["dirty"]:
                 print("note: uncommitted changes, so these builds are named -dirty and cannot be published")
-            if not build_exports(list(dict.fromkeys(repos)), args.jobs, git):
+            if not build_exports(list(dict.fromkeys(repos)), args.jobs, git, args.shortlist):
                 sys.exit(1)
         elif args.all_missing:
             did = True
@@ -436,7 +471,7 @@ def main() -> None:
             if not args.dataset:
                 raise PipelineError("--rules needs --dataset <name>: the dataset file to write")
             build_rules(args.rules, args.dataset, [r for r in (args.repos or "").split(",") if r] or None,
-                        args.exports_from, [r for r in args.unseen.split(",") if r], git)
+                        args.exports_from, [r for r in args.unseen.split(",") if r], git, args.shortlist)
         for flag, name in ((args.publish, "--publish"), (args.baselines, "--baselines"), (args.legacy_zip, "--legacy-zip")):
             if flag and not args.dataset:
                 raise PipelineError(f"{name} needs --dataset <name>")
