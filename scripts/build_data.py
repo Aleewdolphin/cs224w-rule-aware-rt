@@ -290,15 +290,16 @@ def build_rules(pool: str, dataset: str, repos: list[str] | None, exports_from: 
         out.mkdir(parents=True)
         spec = {"id": rule_id, "pool": pool, "pool_repos": pool_repos, "out": str(out), "work": str(out) + "_work",
                 "repos": {r: {"export": str(e["folder"]), "export_id": e["id"], "fingerprint": e["fingerprint"],
-                              "tier": tiers[r], "results": str(e["folder"] / "results")} for r, e in exports.items()}}
+                              "tier": tiers[r], "results": str(e["folder"] / "results")} for r, e in exports.items()},
+                "shortlist": shortlist or "neighbours"}
         spec_path = Path(str(out) + ".spec.json")
         spec_path.write_text(json.dumps(spec, indent=2))
-        ok, minutes, err = execute(NB03, RUNS_DIR / f"03_{pool}.ipynb",
+        ok, minutes, err = execute(NB03, RUNS_DIR / f"03_{name}.ipynb",
                                    {"RULE_BUILD_SPEC": str(spec_path), "GIT_COMMIT": runs.commit_tag(git)})
         if not ok or not (out / "manifest.json").exists():
             shutil.rmtree(out, ignore_errors=True)
             raise PipelineError(f"notebook 03 failed after {minutes:.1f} min:\n{err}")
-        print(f"notebook 03: ok ({minutes:.1f} min); saved as notebooks/runs/03_{pool}.ipynb")
+        print(f"notebook 03: ok ({minutes:.1f} min); saved as notebooks/runs/03_{name}.ipynb")
         manifest = json.loads((out / "manifest.json").read_text())
     zip_path = out.with_suffix(".zip")
     if not zip_path.exists():
