@@ -328,7 +328,10 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
-VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed"}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed", "rule_columns"}
+# rule_columns: true (optional, E32) adds rule-evidence columns to `candidates` (rule_aware_rt/rule_columns.py), from
+# the view's rule links after threshold, shapes and shuffle. With `tables: rules` RT gets the rule tables and the
+# columns; with `tables: plain` only the columns (the rule settings then pick the links the columns are built from).
 # Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
 #   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
@@ -393,13 +396,14 @@ def load_experiment(name: str, root: Path) -> dict:
         if set(cfg or {}) - {"view", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...], "
-                                "rule_shuffle_seed: 0)")
+                                "rule_shuffle_seed: 0, rule_columns: true)")
         try:
             check_shuffle_seed(view)
         except PipelineError as err:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: {err}") from None
-        if view["tables"] == "plain" and len(view) > 1:
-            raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings")
+        if view["tables"] == "plain" and len(view) > 1 and not view.get("rule_columns"):
+            raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings "
+                                "(unless `rule_columns: true`)")
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
         raise PipelineError(f"experiments/{name}.yaml: grid.seed must be a list of different whole numbers")
     exp["grid"] = {"arm": {a: {"view": dict(c["view"])} for a, c in arms.items()}, "seed": list(seeds)}
@@ -576,12 +580,20 @@ def dataset_builds(dataset: dict, drive: Path) -> tuple[dict[str, Path], Path | 
     return exports, rules, manifest
 
 
+def uses_rules(view: dict) -> bool:
+    """Whether a view reads the rule build: rule tables for RT, or rule columns on `candidates`, or both."""
+    return view.get("tables") == "rules" or bool(view.get("rule_columns"))
+
+
 def check_shuffle_seed(view: dict) -> None:
-    """`rule_shuffle_seed` must be a whole number >= 0, and only a rules view has rule links to shuffle."""
+    """`rule_shuffle_seed` must be a whole number >= 0, and only a view that uses rule links can shuffle them.
+    Also checks `rule_columns` is true or false."""
+    if "rule_columns" in view and not isinstance(view["rule_columns"], bool):
+        raise PipelineError(f"rule_columns must be true or false, not {view['rule_columns']!r}")
     if view.get("rule_shuffle_seed") is None:
         return
     seed = view["rule_shuffle_seed"]
-    if view.get("tables") != "rules":
+    if not uses_rules(view):
         raise PipelineError(f"rule_shuffle_seed shuffles rule links, so it needs `tables: rules`, not "
                             f"`tables: {view.get('tables')}`")
     if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
@@ -589,19 +601,23 @@ def check_shuffle_seed(view: dict) -> None:
 
 
 def view_label(view: dict, manifest: dict | None = None) -> str:
-    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`.
+    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`;
+    with rule columns `rules>=0.1[chain]+cols` (tables and columns) or `plain+cols>=0.1[chain]` (columns only).
 
     The label names the run's view in run.json and names notebook 04's preprocessing folder, so every setting
     that changes the rule tables must show in it (a shuffled view must never reuse the real view's folder)."""
-    if view["tables"] == "plain":
+    if not uses_rules(view):
         return "plain"
     conf = view.get("rule_min_conf")
     if conf is None and manifest is not None:
         conf = manifest["chosen"]["min_std_confidence"]
     shapes = view.get("rule_shapes")
     seed = view.get("rule_shuffle_seed")
-    return (f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
-            + (f"+shuffle{seed}" if seed is not None else ""))
+    rule_part = (f">={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
+                 + (f"+shuffle{seed}" if seed is not None else ""))
+    if view["tables"] == "plain":
+        return "plain+cols" + rule_part
+    return "rules" + rule_part + ("+cols" if view.get("rule_columns") else "")
 
 
 def shuffle_rule_links(links, candidates, seed: int):
@@ -711,8 +727,9 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
 
     check_shuffle_seed(view)
     exports, rule_folder, manifest = dataset_builds(dataset, drive)
-    if view["tables"] == "rules" and rule_folder is None:
-        raise PipelineError(f"dataset {dataset['name']} has no rule build, so it has no rules view")
+    if uses_rules(view) and rule_folder is None:
+        raise PipelineError(f"dataset {dataset['name']} has no rule build, so it has no rules view"
+                            + (" (rule_columns needs one)" if view.get("rule_columns") else ""))
     repos = [r for r in exports if not smoke or r in SMOKE["repos"]]
     if not repos:
         raise PipelineError(f"smoke runs use {SMOKE['repos']}, which dataset {dataset['name']} does not hold")
@@ -723,18 +740,25 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
     for repo in repos:
         out = dest / "relbench" / f"grepo-{repo}"
         shutil.copytree(exports[repo], out, ignore=shutil.ignore_patterns("results", ".unpacked"))
-        if view["tables"] == "rules":
+        if uses_rules(view):
             shortlist = (pd.read_parquet(out / "db" / "candidates.parquet", columns=["issue_id", "function_id"])
                          if view.get("rule_shuffle_seed") is not None else None)
             rules, links = apply_view(pd.read_parquet(rule_folder / repo / "rules.parquet"),
                                       pd.read_parquet(rule_folder / repo / "rule_links.parquet"), view, manifest,
                                       candidates=shortlist)
+            counts[repo] = {"rules": len(rules), "rule_links": len(links)}
+        if view["tables"] == "rules":
             rules.to_parquet(out / "db" / "rules.parquet", index=False)
             links.to_parquet(out / "db" / "rule_links.parquet", index=False)
             man = yaml.safe_load((out / "manifest.yaml").read_text())
             man["tables"].update(json.loads(json.dumps(RULE_TABLES)))
             (out / "manifest.yaml").write_text(yaml.safe_dump(man, sort_keys=False))
-            counts[repo] = {"rules": len(rules), "rule_links": len(links)}
+        if view.get("rule_columns"):
+            # labels are never read here: only db/candidates.parquet (no label column) and the view's rule links
+            from rule_aware_rt.rule_columns import add_rule_columns
+            cands = add_rule_columns(pd.read_parquet(out / "db" / "candidates.parquet"), links)
+            cands.to_parquet(out / "db" / "candidates.parquet", index=False)
+            counts[repo]["candidates_with_rule_links"] = int((cands.rule_in_links > 0).sum())
         if smoke:
             _apply_smoke(out)
     label = view_label(view, manifest)
