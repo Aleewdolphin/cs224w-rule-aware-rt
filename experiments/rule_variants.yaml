@@ -1,0 +1,17 @@
+# Rule-table variants that need no new code or build: only the view changes. One seed each (seed 0), against R0.
+#   top2             confidence >= 0.30: the 2 override rules only (confidence about 0.51 each).
+#   top5             confidence >= 0.10: the 4 rules of the sparse arm plus sameClass (0.103, by far the most links).
+#   sparse_shuffled  the sparse arm (>= 0.11) with each issue's shortlist relabeled: the control for sparse,
+#                    as e09_rule_controls' shuffled arm is the control for >= 0.05.
+# Seeds 1 and 2 of the >= 0.05 shuffled control are rules_seeds' shards 2/4 and 3/4, run from this same commit.
+# SHARD "0/3", "1/3", "2/3" gives one run per machine, in the order above.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    top2: {view: {tables: rules, rule_min_conf: 0.30}, sheet_id: E09, round: R2, baseline: R0}
+    top5: {view: {tables: rules, rule_min_conf: 0.10}, sheet_id: E09, round: R2, baseline: R0}
+    sparse_shuffled: {view: {tables: rules, rule_min_conf: 0.11, rule_shuffle_seed: 0}, sheet_id: E09, round: R2, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation
