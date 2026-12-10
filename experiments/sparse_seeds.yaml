@@ -1,0 +1,12 @@
+# Seeds 1 and 2 of E09's sparse arm (real rule tables, confidence >= 0.11: the 4 strongest rules), so it can be
+# averaged over 3 seeds. Seed 0 is e09_rule_controls__sparse__s0__c0e1ff7 (0.432 against R0's 0.407, one seed).
+# Same recipe and dataset as dev6_rules. Compared with R0 seed by seed (R0's seeds 1 and 2 are the r0_seeds runs).
+# SHARD "0/2" is seed 1, "1/2" is seed 2: one run per machine.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    sparse: {view: {tables: rules, rule_min_conf: 0.11}, sheet_id: E09, round: R2, baseline: R0}
+  seed: [1, 2]
+outcome:                     # filled in after evaluation
