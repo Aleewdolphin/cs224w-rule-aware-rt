@@ -1,0 +1,14 @@
+# Twice the training steps (1920 against 960), plain and chain rules, dataset dev6_2link, seed 0.
+# Question: does a rules gain grow with longer training? (E28's best checkpoint was step 880 of 960.)
+# The fair baseline for chain_only here is this file's own plain arm, not R0, which trained 960 steps.
+# SHARD "0/2" plain, "1/2" chain_only.
+dataset: dev6_2link
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 1920, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}, sheet_id: E31, round: R2, baseline: R0}
+    chain_only: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain]}, sheet_id: E31, round: R2, baseline: R0}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation
