@@ -328,7 +328,12 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
-VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed", "rule_columns"}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed", "rule_columns", "emb_column",
+             "emb_shuffle_seed"}
+EMB_KEYS = {"emb_column", "emb_shuffle_seed"}
+# emb_column: true (optional, E16) adds emb_score (cosine of MiniLM embeddings of issue text and function code) and
+# emb_rank to `candidates` (rule_aware_rt/emb_column.py, scores from data/emb_scores/). emb_shuffle_seed: <n>
+# permutes emb_score within each issue (the control). Works with `tables: plain` or `tables: rules`.
 # rule_columns: true (optional, E32) adds rule-evidence columns to `candidates` (rule_aware_rt/rule_columns.py), from
 # the view's rule links after threshold, shapes and shuffle. With `tables: rules` RT gets the rule tables and the
 # columns; with `tables: plain` only the columns (the rule settings then pick the links the columns are built from).
@@ -396,12 +401,12 @@ def load_experiment(name: str, root: Path) -> dict:
         if set(cfg or {}) - {"view", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...], "
-                                "rule_shuffle_seed: 0, rule_columns: true)")
+                                "rule_shuffle_seed: 0, rule_columns: true, emb_column: true, emb_shuffle_seed: 0)")
         try:
             check_shuffle_seed(view)
         except PipelineError as err:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: {err}") from None
-        if view["tables"] == "plain" and len(view) > 1 and not view.get("rule_columns"):
+        if view["tables"] == "plain" and set(view) - {"tables"} - EMB_KEYS and not view.get("rule_columns"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings "
                                 "(unless `rule_columns: true`)")
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
@@ -590,6 +595,14 @@ def check_shuffle_seed(view: dict) -> None:
     Also checks `rule_columns` is true or false."""
     if "rule_columns" in view and not isinstance(view["rule_columns"], bool):
         raise PipelineError(f"rule_columns must be true or false, not {view['rule_columns']!r}")
+    if "emb_column" in view and not isinstance(view["emb_column"], bool):
+        raise PipelineError(f"emb_column must be true or false, not {view['emb_column']!r}")
+    if view.get("emb_shuffle_seed") is not None:
+        emb_seed = view["emb_shuffle_seed"]
+        if not view.get("emb_column"):
+            raise PipelineError("emb_shuffle_seed shuffles the embedding column, so it needs `emb_column: true`")
+        if isinstance(emb_seed, bool) or not isinstance(emb_seed, int) or emb_seed < 0:
+            raise PipelineError(f"emb_shuffle_seed must be a whole number >= 0, not {emb_seed!r}")
     if view.get("rule_shuffle_seed") is None:
         return
     seed = view["rule_shuffle_seed"]
@@ -601,6 +614,15 @@ def check_shuffle_seed(view: dict) -> None:
 
 
 def view_label(view: dict, manifest: dict | None = None) -> str:
+    """The view's label (_rule_view_label) plus `+emb` or `+emb_shuffle<n>` when the E16 embedding column is on."""
+    label = _rule_view_label(view, manifest)
+    if view.get("emb_column"):
+        seed = view.get("emb_shuffle_seed")
+        label += "+emb" + (f"_shuffle{seed}" if seed is not None else "")
+    return label
+
+
+def _rule_view_label(view: dict, manifest: dict | None = None) -> str:
     """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`;
     with rule columns `rules>=0.1[chain]+cols` (tables and columns) or `plain+cols>=0.1[chain]` (columns only).
 
@@ -759,6 +781,17 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
             cands = add_rule_columns(pd.read_parquet(out / "db" / "candidates.parquet"), links)
             cands.to_parquet(out / "db" / "candidates.parquet", index=False)
             counts[repo]["candidates_with_rule_links"] = int((cands.rule_in_links > 0).sum())
+        if view.get("emb_column"):
+            # E16: a precomputed issue-function similarity; no label is read (see rule_aware_rt/emb_column.py)
+            from rule_aware_rt.emb_column import add_emb_columns, load_scores
+            try:
+                scores = load_scores(dataset["exports"][repo]["id"])
+                cands = add_emb_columns(pd.read_parquet(out / "db" / "candidates.parquet"), scores,
+                                        view.get("emb_shuffle_seed"))
+            except (OSError, ValueError) as err:
+                raise PipelineError(f"emb_column, {repo}: {err}") from None
+            cands.to_parquet(out / "db" / "candidates.parquet", index=False)
+            counts.setdefault(repo, {})["candidates_with_emb_score"] = len(cands)
         if smoke:
             _apply_smoke(out)
     label = view_label(view, manifest)
