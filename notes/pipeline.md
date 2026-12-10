@@ -107,7 +107,7 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
    ```yaml
    dataset: dev4
    smoke: false                 # true: twine only, about 20 issues, context 256, 20 steps
-   model: {init: rt-j, train: true, ctx: 1024, steps: 480, select_by: val_auroc, eval_seed: 0}
+   model: {init: rt-j, train: true, ctx: 1024, steps: 480, select_by: val_r10, eval_seed: 0}
    grid:
      arm:
        plain: {view: {tables: plain}}
@@ -123,6 +123,8 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
    # resume_on_drive: true      train inside the run folder on Drive, so a disconnected run resumes
    ```
    Commit and **push**. An experiment file is not edited once a run exists: copy it to a new name.
+
+   **Checkpoint selection.** `select_by: val_r10` (the default, the team's choice in `notes/experiment_protocol.md`) chooses the checkpoint by validation Recall@10. RT's trainer can only select and stop early by AUROC, so with `val_r10` it keeps every check and runs the whole budget; after training, notebook 04 scores every weight-averaged check on the validation issues, keeps the best (a tie goes to the earlier check), and writes the table of checks into `run.json` with `best_at_end: true` when the last check won (the budget was too small: raise it for every arm). Keeping every check takes about 0.3 GB per check while training, so with `resume_on_drive: true` the notebook says how much free Drive space the run needs. `select_by: val_auroc` is RT's own selection, kept for the experiment files that already use it.
 2. In Colab: File, Open notebook, GitHub tab, this repository, your branch, `notebooks/04_rt_finetune.ipynb`. Runtime, Change runtime type, A100 or L4 (paid compute units; the notebook refuses the free T4).
 3. In the first code cell set `EXPERIMENT = "<name>"` and `BRANCH = "<your branch>"`. Run all. Allow the Drive popup within about two minutes; if the cell fails with `mount failed`, Run all again.
 4. You see, in order: `cloned <branch> @ <commit>`, `Drive mounted`, `experiment <name> @ <commit>: 2 runs, 0 done → <run_id>`, `dataset dev4: 4 exports + pool-dev4_..., sha256 ok; view plain`, training output, `saved <run_id>, status done`, then the next run, and at the end `2 runs, 2 done: nothing to do`.
@@ -222,7 +224,6 @@ These are in the file format but refused with "not available yet". Each is switc
 | a preprocessing cache on Drive | `cache: true` |
 | re-scoring a finished run | `init: run:<run_id>`, `train: false` |
 | zero-shot as its own run | `init: rt-j`, `train: false` |
-| choosing the checkpoint by validation Recall@10 | `select_by: val_r10` |
 
 Also later: tiers and unseen repositories from `configs/repos.yaml`, promoting a run to the reported result (`results/current.yaml`), and the report tables in notebook 05.
 

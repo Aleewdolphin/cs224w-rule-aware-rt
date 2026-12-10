@@ -29,7 +29,8 @@ KS = (1, 5, 10)
 RECALLS = [f"R@{k}" for k in KS]
 MASTER_COLUMNS = [
     "run_id", "experiment", "arm", "seed", "kind", "dataset", "rule_build", "view", "fingerprint",
-    "code_commit", "branch", "on_main", "init", "train", "ctx", "steps", "select_by", "eval_seed", "best_step", "gpu",
+    "code_commit", "branch", "on_main", "init", "train", "ctx", "steps", "select_by", "eval_seed", "best_step",
+    "best_at_end", "gpu",
     "train_min", "score_min", "tier", "split", "n_repos", "n_issues",
     "r1_micro", "r5_micro", "r10_micro", "r1_macro", "r5_macro", "r10_macro", "auroc", "evaluator_commit",
 ]
@@ -325,7 +326,7 @@ def master_rows(run: dict, root: Path) -> pd.DataFrame:
             "fingerprint": run["fingerprint"], "code_commit": run["commit"][:7], "branch": run["branch"],
             "on_main": run["on_main"], "init": model["init"], "train": model["train"], "ctx": model["ctx"],
             "steps": run.get("steps", model.get("steps")), "select_by": model["select_by"], "eval_seed": model["eval_seed"],
-            "best_step": run.get("best_step"), "gpu": run.get("gpu") or "",
+            "best_step": run.get("best_step"), "best_at_end": run.get("best_at_end", ""), "gpu": run.get("gpu") or "",
             "train_min": run.get("train_minutes"), "score_min": run.get("score_minutes"),
             "tier": tier, "split": split, **micro_macro(part), "auroc": auroc(c.score.values, c.label.values),
             "evaluator_commit": evaluator_commit(root),

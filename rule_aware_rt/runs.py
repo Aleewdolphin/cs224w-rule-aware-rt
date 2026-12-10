@@ -12,7 +12,9 @@ Read `notes/pipeline.md` first; this file is the code behind it. Nothing here tr
     RUNS           start_run, save_run, list_runs, candidate_frame    the run folder: run.json, per_candidate.parquet
                    old_folder_line                                    names runs read from the old runs/ folder
                    keep_checkpoint, clear_checkpoints                 training files are deleted once a run is done
-                   drive_space_line                                   free-space warning when training on Drive
+                   drive_space_line, training_space_gb                free-space warning when training on Drive
+    SELECTION      rt_checks, select_check, publish_selected,         the checkpoint by validation Recall@10
+                   selection_record
     STUB MODEL     stub_scores                                        scores from a hash: tests the pipeline, no GPU
 
 This module is imported from the clone (laptop: the checkout; Colab: /content/repo). It is deliberately NOT
@@ -327,7 +329,8 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 # =====================================================================================================
 
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
-                  "select_by": "val_auroc", "eval_seed": 0}
+                  "select_by": "val_r10", "eval_seed": 0}
+SELECT_BY = ("val_r10", "val_auroc")   # val_r10: the team's choice (notes/experiment_protocol.md); val_auroc: RT's own
 VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes"}
 # Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
@@ -374,9 +377,9 @@ def load_experiment(name: str, root: Path) -> dict:
         raise PipelineError(f"experiments/{name}.yaml: model.init must be rt-j or stub, not {model['init']!r}")
     if not stub and not model["train"]:
         raise PipelineError(f"experiments/{name}.yaml: `train: false` (zero-shot as its own run) is {NOT_AVAILABLE}")
-    if model["select_by"] != "val_auroc":
-        raise PipelineError(f"experiments/{name}.yaml: `select_by: {model['select_by']}` is {NOT_AVAILABLE}; "
-                            "RT's trainer selects the checkpoint by val_auroc")
+    if model["select_by"] not in SELECT_BY:
+        raise PipelineError(f"experiments/{name}.yaml: model.select_by must be one of {', '.join(SELECT_BY)}, "
+                            f"not {model['select_by']!r}")
     if exp["smoke"]:
         model["ctx"], model["steps"], model["passes"] = SMOKE["ctx"], SMOKE["steps"], None
     if not stub and model["steps"] is None and model["passes"] is None:
@@ -839,14 +842,87 @@ def clear_checkpoints(drive: Path, run: str, out_root: Path, keep: bool = False)
             f"from Drive. Deleted files sit in the Drive trash and still count until the trash is emptied")
 
 
-def drive_space_line(drive: Path) -> str:
-    """One line with the free space the Drive folder reports, and a warning when a training run may not fit."""
+def drive_space_line(drive: Path, need_gb: float = LOW_SPACE_GB) -> str:
+    """One line with the free space the Drive folder reports, and a warning when a training run may not fit.
+
+    `need_gb`: what the run needs while it trains (`training_space_gb`).
+    """
     free = shutil.disk_usage(drive).free / 1e9
     line = f"Drive free space: {free:.1f} GB"
-    if free < LOW_SPACE_GB:
-        line += (f". WARNING: under {LOW_SPACE_GB:.0f} GB. A run writes about 2 GB of checkpoints while it trains; if Drive "
+    if free < need_gb:
+        line += (f". WARNING: under {need_gb:.0f} GB. A run writes checkpoints while it trains; if Drive "
                  f"fills up, files stop uploading without an error. Empty the Drive trash or free space first")
     return line
+
+
+CHECKPOINT_GB = 0.16   # one copy of RT-J's weights (fp32)
+
+
+def training_space_gb(total_steps: int, eval_freq: int, select_by: str) -> float:
+    """Disk a training run needs while it trains. Selecting by val_r10 keeps every check (live and weight-averaged
+    weights at every validation step, plus the last step) until the checks are scored after training."""
+    if select_by != "val_r10":
+        return LOW_SPACE_GB
+    checks = total_steps // eval_freq + (1 if total_steps % eval_freq else 0) + 1
+    return LOW_SPACE_GB + checks * 2 * CHECKPOINT_GB
+
+
+# =====================================================================================================
+# SELECTION: the checkpoint by validation Recall@10
+# =====================================================================================================
+# RT's trainer can only select by validation AUROC (and stop early by it). With `select_by: val_r10`, notebook 04
+# lets it keep every check (`keep_all_ckpts=True`, no early stopping), scores each weight-averaged check on the
+# validation issues after training, picks one here, and publishes it as `best_clf.safetensors`, the one file that
+# scoring, `keep_checkpoint` and `clear_checkpoints` read. Notebook 06 selects the same way inside its own loop.
+
+def rt_checks(folder: Path) -> list[tuple[int, Path]]:
+    """The weight-averaged checkpoints RT's trainer left in `folder` (`swa_steps=<step>.safetensors`), by step."""
+    found = []
+    for path in Path(folder).glob("swa_steps=*.safetensors"):
+        step = path.name[len("swa_steps="):-len(".safetensors")]
+        if step.isdigit():
+            found.append((int(step), path))
+    if not found:
+        raise PipelineError(f"no weight-averaged checkpoints (swa_steps=*.safetensors) in {folder}: "
+                            "was the run trained with keep_all_ckpts=True?")
+    return sorted(found)
+
+
+def select_check(table) -> int:
+    """The step with the best validation Recall@10 (micro over issues); a tie goes to the earlier step."""
+    if len(table) == 0:
+        raise PipelineError("no validation checks to select from")
+    if table["val_R@10"].isna().any():
+        raise PipelineError("a check is missing its validation Recall@10")
+    ordered = table.sort_values("step", kind="stable")
+    return int(ordered.step.iloc[int(ordered["val_R@10"].to_numpy().argmax())])   # argmax: the first of equal maxima
+
+
+def publish_selected(folder: Path, step: int) -> Path:
+    """Copy the weight-averaged check of `step` to `best_clf.safetensors` in `folder`, and return that path."""
+    checks = dict(rt_checks(folder))
+    if step not in checks:
+        raise PipelineError(f"no checkpoint for step {step} in {folder}")
+    dest = Path(folder) / KEPT_CHECKPOINT
+    tmp = dest.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        shutil.copyfile(checks[step], tmp)
+        os.replace(tmp, dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    return dest
+
+
+def selection_record(table, step: int) -> dict:
+    """What goes into run.json about the selection: the chosen step, whether it was the last check (the budget
+    was too small, notes/experiment_protocol.md section 2), and every check's validation Recall@K."""
+    ordered = table.sort_values("step", kind="stable").reset_index(drop=True)
+    checks = [{k: (int(v) if k == "step" else round(float(v), 4)) for k, v in row.items()}
+              for row in ordered.to_dict("records")]
+    best = ordered[ordered.step == step]
+    return {"best_step": int(step), "best_at_end": bool(int(step) == int(ordered.step.max())),
+            "best_val_r10": round(float(best["val_R@10"].iloc[0]), 4), "val_checks": checks}
 
 
 def fail_run(drive: Path, record: dict, error: str, log: str = "") -> None:

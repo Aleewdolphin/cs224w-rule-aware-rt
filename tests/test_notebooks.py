@@ -112,7 +112,84 @@ def test_notebook_04_experiment_loop_keeps_training_files_off_drive_unless_asked
     cell = next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
                 if kind == "code" and src.startswith("if EXPERIMENT is not None:") and "train(" in src)
     assert 'runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID' in cell
-    space, train = cell.index("runs.drive_space_line(DRIVE)"), cell.index("train(")
+    space, train = cell.index("runs.drive_space_line(DRIVE"), cell.index("train(")
     keep, save = cell.index("runs.keep_checkpoint(DRIVE, RUN_ID, best_path)"), cell.index("runs.save_run(DRIVE")
     clear = cell.index('runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"])')
     assert space < train < keep < save < clear
+
+
+def experiment_cell() -> str:
+    return next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
+                if kind == "code" and src.startswith("if EXPERIMENT is not None:") and "train(" in src)
+
+
+def test_notebook_04_selects_by_validation_recall_at_10_in_experiment_mode():
+    """RT's trainer can only select (and stop early) by AUROC. With select_by: val_r10 it keeps every check and does
+    not stop early; after training every check is scored on validation and the best is published as best_clf, which
+    is what scoring, keep_checkpoint and clear_checkpoints read. The legacy cell is unchanged."""
+    cell = experiment_cell()
+    assert "keep_all_ckpts=SELECT_BY == \"val_r10\"" in cell and "early_stop_after_steps=PATIENCE" in cell
+    assert 'SELECT_BY = EXP["model"]["select_by"]' in cell
+    order = [cell.index(x) for x in ('PATIENCE = None if SELECT_BY == "val_r10"', "train(", "runs.rt_checks(RUN_DIR)",
+                                     'runs.publish_selected(RUN_DIR, SELECTION["best_step"])',
+                                     'best_path = RUN_DIR / "best_clf.safetensors"',
+                                     "runs.keep_checkpoint(DRIVE, RUN_ID, best_path)", "runs.save_run(DRIVE")]
+    assert order == sorted(order)
+    assert '**{"best_step": BEST_STEP, **SELECTION}' in cell, "the check table and best_at_end go into run.json"
+    assert "runs.training_space_gb(TOTAL_STEPS, EVAL_FREQ, SELECT_BY)" in cell
+    legacy = next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
+                  if kind == "code" and src.startswith("if EXPERIMENT is None:") and "train(" in src)
+    assert "keep_all_ckpts=False" in legacy and "SELECT_BY" not in legacy
+
+
+def test_notebook_04_selection_block_picks_the_best_check_on_validation(tmp_path):
+    """Run the selection lines themselves, with RT, the GPU and the evaluator replaced by stand-ins: three checks,
+    the middle one ranks the changed function first on every validation issue, so it must be published."""
+    import textwrap
+    import types
+
+    import numpy as np
+    import pandas as pd
+
+    from rule_aware_rt import evaluation, runs
+
+    lines = experiment_cell().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip().startswith("# ---- select"))
+    end = next(i for i, line in enumerate(lines) if i > start and line.strip().startswith("# ---- score"))
+    block = textwrap.dedent("\n".join(lines[start:end]))
+
+    run_dir = tmp_path / "ckpts"
+    run_dir.mkdir()
+    for s in (40, 80, 120):
+        (run_dir / f"swa_steps={s}.safetensors").write_text(str(s))
+    # two validation issues, 12 candidates each; the changed function is 11th by text, so text order misses it at K = 10
+    frame = pd.DataFrame([{"candidate_id": 12 * i + j, "repo": "twine", "tier": "familiar", "split": "val",
+                           "issue_id": i, "function_id": 100 + j, "label": int(j == 10), "n_gold": 1, "tiebreak": j + 1}
+                          for i in (0, 1) for j in range(12)])
+
+    class Net:
+        def __init__(self, step):
+            self.step = step
+
+        def to(self, *_):
+            return self
+
+    def predict(nets, repo, split):
+        out = frame[["candidate_id"]].copy()
+        for name, net in nets.items():   # step 80 scores the changed function highest; the others score text order
+            out[name] = np.where(frame.label == 1, 1.0, 0.5) if net.step == 80 else -frame.tiebreak.astype(float)
+        return out
+
+    said = []
+    scope = {"SELECT_BY": "val_r10", "RUN_DIR": run_dir, "DATA": tmp_path, "TRAIN_REPOS": ["twine"],
+             "TIERS": {"twine": "familiar"},
+             "runs": types.SimpleNamespace(**{**vars(runs), "candidate_frame": lambda d, r, t: frame}),
+             "evaluation": evaluation, "pd": pd, "predict": predict, "say": said.append,
+             "RelationalTransformer": types.SimpleNamespace(
+                 from_pretrained=lambda p, device: Net(int(Path(p).read_text()))),
+             "torch": types.SimpleNamespace(bfloat16=None, cuda=types.SimpleNamespace(empty_cache=lambda: None))}
+    exec(block, scope)
+    assert scope["SELECTION"]["best_step"] == 80 and scope["SELECTION"]["best_at_end"] is False
+    assert (run_dir / "best_clf.safetensors").read_text() == "80"
+    assert [c["val_R@10"] for c in scope["SELECTION"]["val_checks"]] == [0.0, 1.0, 0.0]
+    assert any("step 80" in line for line in said)
