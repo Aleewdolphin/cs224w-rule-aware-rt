@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import sys
 import zlib
 from dataclasses import dataclass, field
@@ -43,17 +42,18 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
+import score_fit as fit  # noqa: E402
 from rule_aware_rt import runs  # noqa: E402
 from rule_aware_rt.evaluation import issue_recalls  # noqa: E402
-from rule_aware_rt.metrics import paired_comparison, recall_at_k_from_labels  # noqa: E402
+from rule_aware_rt.metrics import paired_comparison  # noqa: E402
 
 LINK_TYPES = ("calls", "container", "cochange")
 # The weights tried when fitting w: -2 to 2 in steps of 0.05 (81 values). RT scores are probabilities, and a
 # neighbour mean is on the same scale, so w = 1 gives neighbours as much say as the candidate itself.
 W_GRID = tuple(np.round(np.arange(-2.0, 2.0 + 1e-9, 0.05), 2))
-FIT_K = 10              # w maximises mean per-issue Recall@10 on the fitting half
+FIT_K = fit.FIT_K       # w maximises mean per-issue Recall@10 on the fitting half
 REWIRE_SEED = 0
-WIN_GAIN = 0.05         # the team's win rule: gain >= 0.05 with the paired 95% interval above 0
+WIN_GAIN = fit.WIN_GAIN # the team's win rule: gain >= 0.05 with the paired 95% interval above 0
 ABOUT_ZERO = 0.01       # stop rule: a gain below this counts as "about 0"; a control within this of the layer "does as well"
 
 
@@ -218,14 +218,8 @@ def combine(rt: np.ndarray, neighbours: np.ndarray, w: float) -> np.ndarray:
 
 def choose_w(issues: list[Issue], neighbours: dict, grid=W_GRID, k: int = FIT_K) -> float:
     """DECISION 2: how w is chosen from the fitting issues. Now: the grid value with the highest mean per-issue
-    Recall@k over `issues`; ties go to the smallest |w|, then to the positive one."""
-    best = None
-    for w in sorted(grid, key=lambda w: (abs(w), w < 0)):     # ties keep the first value tried
-        r = np.mean([recall_at_k_from_labels(combine(i.rt, neighbours[i.key], w), i.label, k, n_gold=i.n_gold,
-                                             tiebreak=i.tiebreak) for i in issues])
-        if best is None or r > best[0] + 1e-12:
-            best = (r, w)
-    return float(best[1])
+    Recall@k over `issues`; ties go to the smallest |w|, then to the positive one (scripts/score_fit.py)."""
+    return fit.choose_weight(issues, neighbours, grid, combine, k)
 
 
 # =====================================================================================================
@@ -282,23 +276,12 @@ def arm_neighbours(issues: list[Issue], seed: int = REWIRE_SEED) -> dict[str, di
 # cross-fit and scoring
 # =====================================================================================================
 
-def split_halves(issues: list[Issue]) -> dict[tuple, str]:
-    """Two halves A/B, deterministic and balanced by repository: repositories in name order, issues in id order,
-    alternating A, B, A, ... with one counter running across repositories (each repository and the total differ by
-    at most one issue between halves)."""
-    half, n = {}, 0
-    for i in sorted(issues, key=lambda i: (i.repo, i.issue_id)):
-        half[i.key] = "AB"[n % 2]
-        n += 1
-    return half
+split_halves = fit.split_halves      # two halves A/B, balanced by repository (scripts/score_fit.py)
 
 
 def cross_fit(issues: list[Issue], neighbours: dict) -> tuple[dict, dict]:
     """w fitted on half A scores half B and the reverse. Returns ({issue key: w used}, {"A": w fitted on A, "B": ...})."""
-    half = split_halves(issues)
-    fitted = {h: choose_w([i for i in issues if half[i.key] == h], neighbours) for h in "AB"}
-    used = {i.key: fitted["B" if half[i.key] == "A" else "A"] for i in issues}
-    return used, fitted
+    return fit.cross_fit(issues, neighbours, lambda fit_issues, nb: choose_w(fit_issues, nb))
 
 
 def per_candidate(issues: list[Issue], neighbours: dict, w_of: dict) -> pd.DataFrame:
@@ -393,8 +376,7 @@ def link_summary(issues: list[Issue]) -> str:
     return "Links inside the shortlists (" + f"{len(issues)} issues, {sum(len(i.rt) for i in issues)} candidates):\n" + "\n".join(rows)
 
 
-def sha(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
+sha = fit.sha
 
 
 def main(argv=None) -> None:
