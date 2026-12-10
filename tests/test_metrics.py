@@ -226,3 +226,87 @@ class TestPairedComparison:
     def test_length_mismatch_raises(self):
         with pytest.raises(ValueError):
             paired_comparison([0.1, 0.2], [0.1])
+
+
+from rule_aware_rt.metrics import (  # noqa: E402
+    clustered_paired_interval,
+    minimum_detectable_effect,
+    seed_issue_bootstrap,
+)
+
+
+class TestSeedIssueBootstrap:
+    def test_one_seed_matches_paired_comparison(self):
+        rng = np.random.default_rng(1)
+        a, b = rng.random(104), rng.random(104)
+        old, new = paired_comparison(a, b), seed_issue_bootstrap(a, b)
+        assert new["ci_low"] == pytest.approx(old["ci_low"], abs=1e-12)
+        assert new["ci_high"] == pytest.approx(old["ci_high"], abs=1e-12)
+        assert new["mean_diff"] == pytest.approx(old["mean_diff"])
+
+    def test_constant_difference_gives_zero_width(self):
+        b = np.linspace(0, 0.8, 30)
+        out = seed_issue_bootstrap(np.stack([b + 0.1] * 3), np.stack([b] * 3))
+        assert out["ci_low"] == pytest.approx(0.1) and out["ci_high"] == pytest.approx(0.1)
+        assert out["se"] == pytest.approx(0, abs=1e-12) and (out["k_a"], out["k_b"]) == (3, 3)
+
+    def test_seed_noise_widens_the_interval(self):
+        rng = np.random.default_rng(2)
+        b = rng.random(104)
+        a = np.stack([b + s for s in (-0.05, 0.0, 0.05)])  # seeds differ by a whole-model shift
+        out = seed_issue_bootstrap(a, b)
+        assert out["mean_diff"] == pytest.approx(0)
+        assert out["ci_high"] - out["ci_low"] > 0.04  # issues alone would give width 0
+        assert paired_comparison(a.mean(axis=0), b)["ci_high"] == pytest.approx(0)
+
+    def test_shape_checks(self):
+        with pytest.raises(ValueError):
+            seed_issue_bootstrap(np.zeros((2, 5)), np.zeros(4))
+
+
+class TestClusteredInterval:
+    def test_known_answer(self):
+        # d = 1, 1, 0, 0 in clusters x, x, y, y: mean 0.5, cluster sums +1 and -1, se^2 = 2/1 * 2 / 16
+        out = clustered_paired_interval([1, 1, 0, 0], [0, 0, 0, 0], ["x", "x", "y", "y"])
+        assert out["se"] == pytest.approx(0.5)
+        assert out["se_unclustered"] == pytest.approx(np.sqrt(1 / 3 / 4))
+        assert out["n_clusters"] == 2
+
+    def test_clustering_widens_when_differences_are_constant_within_repo(self):
+        d = np.repeat([0.2, -0.1, 0.05, 0.15, -0.05, 0.1], 17)
+        out = clustered_paired_interval(d, np.zeros_like(d), np.repeat(list("abcdef"), 17))
+        assert out["se"] > 3 * out["se_unclustered"]
+        assert out["ci_low"] < out["mean_diff"] < out["ci_high"]
+
+    def test_constant_difference_gives_zero_width(self):
+        out = clustered_paired_interval(np.full(12, 0.3), np.zeros(12), np.repeat([1, 2, 3], 4))
+        assert out["ci_low"] == pytest.approx(0.3) and out["ci_high"] == pytest.approx(0.3)
+
+
+class TestMinimumDetectableEffect:
+    def test_value(self):
+        assert minimum_detectable_effect(1.0) == pytest.approx(2.8016, abs=1e-4)
+        assert minimum_detectable_effect(0.02) == pytest.approx(0.056, abs=1e-3)
+
+
+from rule_aware_rt.metrics import pooled_seed_variance, with_borrowed_seed_noise  # noqa: E402
+
+
+class TestBorrowedSeedNoise:
+    def test_pooled_variance_known_answer(self):
+        # seed means 0.1, 0.2, 0.3 (var 0.01, 2 df) and 0.5, 0.5 (var 0, 1 df): pooled 0.02 / 3
+        a = np.array([[0.1, 0.1], [0.2, 0.2], [0.3, 0.3]])
+        b = np.array([[0.5, 0.5], [0.5, 0.5]])
+        assert pooled_seed_variance([a, b, np.zeros(2)]) == pytest.approx(0.02 / 3)
+
+    def test_unchanged_when_both_sides_have_seeds(self):
+        r = {"mean_diff": 0.1, "ci_low": 0.0, "ci_high": 0.2, "se": 0.05, "k_a": 3, "k_b": 3}
+        out = with_borrowed_seed_noise(r, 0.01)
+        assert (out["ci_low"], out["ci_high"], out["seed_noise"]) == (0.0, 0.2, "measured")
+
+    def test_one_seed_sides_add_variance(self):
+        r = {"mean_diff": 0.0, "ci_low": -1, "ci_high": 1, "se": 0.03, "k_a": 1, "k_b": 1}
+        out = with_borrowed_seed_noise(r, 0.0004)  # 0.03^2 + 2 * 0.02^2 = 0.0017
+        assert out["se"] == pytest.approx(np.sqrt(0.0017))
+        assert out["ci_high"] == pytest.approx(1.959964 * np.sqrt(0.0017), rel=1e-5)
+        assert with_borrowed_seed_noise({**r, "k_b": 3}, 0.0004)["se"] == pytest.approx(np.sqrt(0.0013))

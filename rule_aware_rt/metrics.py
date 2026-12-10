@@ -279,6 +279,131 @@ def paired_comparison(a: Sequence[float], b: Sequence[float], n_boot: int = 10_0
     }
 
 
+# -----------------------------------------------------------------------------------------------------
+# Intervals that also cover training-seed noise, a repository-clustered check, and the minimum
+# detectable effect. See notes/eval_intervals.md for the plain-words write-up and the two sources
+# (Miller 2024, arXiv 2411.00640; Wang 2025, arXiv 2512.21326).
+# -----------------------------------------------------------------------------------------------------
+
+
+def _as_seeds_by_issues(x) -> np.ndarray:
+    x = np.asarray(x, dtype=float)
+    if x.ndim == 1:
+        x = x[None, :]
+    if x.ndim != 2 or x.shape[0] == 0 or x.shape[1] == 0:
+        raise ValueError("expected per-issue values: shape (n_issues,) or (n_seeds, n_issues)")
+    return x
+
+
+def seed_issue_bootstrap(a, b, n_boot: int = 10_000, seed: int = 0, level: float = 0.95) -> dict:
+    """Paired interval for mean(A) - mean(B) that resamples issues AND, where an arm has 2+ seeds, its seeds.
+
+    a, b: per-issue scores, shape (n_issues,) for one seed or (n_seeds, n_issues) for several; the
+    columns are the same issues in the same order. Seeds of A and B are separate training runs, so they
+    are resampled independently of each other; issues are resampled jointly (that is the pairing).
+
+    One resample: draw n issues with replacement; draw k_A seeds of A and k_B seeds of B with
+    replacement; per issue take the mean over the drawn seeds of A minus that of B; average over the
+    drawn issues. The interval is the 2.5th and 97.5th percentiles of n_boot such averages.
+
+    With one seed on both sides this is exactly paired_comparison's interval (same random draws).
+    Returns mean_diff, ci_low, ci_high, se (standard deviation of the resampled means), n, k_a, k_b.
+    """
+    A, B = _as_seeds_by_issues(a), _as_seeds_by_issues(b)
+    if A.shape[1] != B.shape[1]:
+        raise ValueError("a and b must cover the same issues")
+    n, ka, kb = A.shape[1], A.shape[0], B.shape[0]
+    rng = np.random.default_rng(seed)
+    issues = rng.integers(0, n, size=(n_boot, n))  # drawn first, as in paired_comparison
+
+    def per_issue_means(X, k):
+        if k == 1:
+            return np.broadcast_to(X[0], (n_boot, n))
+        return X[rng.integers(0, k, size=(n_boot, k))].mean(axis=1)  # (n_boot, n)
+
+    ma, mb = per_issue_means(A, ka), per_issue_means(B, kb)
+    d = ma - mb
+    boot = np.take_along_axis(d, issues, axis=1).mean(axis=1)
+    tail = (1 - level) / 2 * 100
+    lo, hi = np.percentile(boot, [tail, 100 - tail])
+    return {"mean_diff": float(A.mean(axis=0).mean() - B.mean(axis=0).mean()), "ci_low": float(lo),
+            "ci_high": float(hi), "se": float(boot.std(ddof=1)), "n": int(n), "k_a": int(ka), "k_b": int(kb)}
+
+
+def pooled_seed_variance(arms) -> float:
+    """Seed-to-seed variance of one run's mean score, pooled over arms that have 2+ seeds.
+
+    arms: iterable of (n_seeds, n_issues) arrays. For each arm, take the sample variance (ddof=1) of its
+    per-seed means over issues; pool with weights n_seeds - 1. This is how much a single training run's
+    headline number moves when only the training seed changes.
+    """
+    num = den = 0.0
+    for x in arms:
+        x = _as_seeds_by_issues(x)
+        if x.shape[0] >= 2:
+            num += x.mean(axis=1).var(ddof=1) * (x.shape[0] - 1)
+            den += x.shape[0] - 1
+    if den == 0:
+        raise ValueError("need at least one arm with 2+ seeds")
+    return float(num / den)
+
+
+def with_borrowed_seed_noise(result: dict, seed_var: float, level: float = 0.95) -> dict:
+    """Primary interval for a comparison where one or both sides have a single seed.
+
+    seed_issue_bootstrap can only measure seed noise for a side that has 2+ seeds. For a one-seed side
+    we borrow the pooled seed variance from the arms that have seeds (pooled_seed_variance) and add it:
+    se_total^2 = se_bootstrap^2 + seed_var * (number of one-seed sides); interval mean +- z * se_total.
+    If both sides have 2+ seeds the bootstrap result is returned unchanged.
+    """
+    from scipy.stats import norm
+
+    extra = seed_var * ((result["k_a"] == 1) + (result["k_b"] == 1))
+    if extra == 0:
+        return {**result, "seed_noise": "measured"}
+    se = float(np.sqrt(result["se"] ** 2 + extra))
+    z = float(norm.ppf(1 - (1 - level) / 2))
+    return {**result, "se": se, "ci_low": result["mean_diff"] - z * se, "ci_high": result["mean_diff"] + z * se,
+            "seed_noise": "borrowed"}
+
+
+def clustered_paired_interval(a, b, clusters, level: float = 0.95) -> dict:
+    """Paired interval with standard errors clustered by group (e.g. repository), Miller (2024) eq. 8.
+
+    a, b: per-issue scores (already averaged over seeds), same issues in the same order.
+    d_i = a_i - b_i; e_c = sum over issues i in cluster c of (d_i - mean d);
+    se^2 = G/(G-1) * sum_c e_c^2 / n^2 (G clusters; G/(G-1) is the usual small-sample factor).
+    With few clusters the interval uses a t distribution with G-1 degrees of freedom, not 1.96.
+    Also returns the unclustered (central limit theorem) se for comparison.
+    """
+    from scipy.stats import t as t_dist
+
+    a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+    clusters = np.asarray(clusters)
+    if a.shape != b.shape or a.ndim != 1 or len(a) < 2 or clusters.shape != a.shape:
+        raise ValueError("a, b and clusters must be 1-D arrays of equal length (one value per issue)")
+    d = a - b
+    n, dbar = len(d), d.mean()
+    labels = np.unique(clusters)
+    g = len(labels)
+    if g < 2:
+        raise ValueError("need at least 2 clusters")
+    sums = np.array([(d[clusters == c] - dbar).sum() for c in labels])
+    se = float(np.sqrt(g / (g - 1) * (sums**2).sum()) / n)
+    crit = float(t_dist.ppf(1 - (1 - level) / 2, g - 1))
+    return {"mean_diff": float(dbar), "ci_low": float(dbar - crit * se), "ci_high": float(dbar + crit * se),
+            "se": se, "se_unclustered": float(d.std(ddof=1) / np.sqrt(n)), "n_clusters": int(g),
+            "t_crit": crit, "n": int(n)}
+
+
+def minimum_detectable_effect(se: float, alpha: float = 0.05, power: float = 0.8) -> float:
+    """Smallest true difference a two-sided test at level alpha detects with the given power:
+    (z_{1-alpha/2} + z_{power}) * se, about 2.80 * se for 5% and 80% (Miller 2024, section 5)."""
+    from scipy.stats import norm
+
+    return float((norm.ppf(1 - alpha / 2) + norm.ppf(power)) * se)
+
+
 # =====================================================================================================
 # 5. When the AMIE rules arrive: what changes here, and what does not
 # =====================================================================================================
