@@ -12,14 +12,22 @@ from each run's `scores` block (evaluation.run_scores, written by runs.save_run)
 The spreadsheet is an .xlsx file on Drive, so no code writes to it: a person pastes the block printed here.
 
 Baselines. A run's `baseline` is a run id (used exactly; a run id that does not exist is an error in the ledger) or
-a sheet ID such as R0: then, among finished, non-stub runs with that sheet_id, the one with the same commit, then the
-same data fingerprint, then the same seed, then the latest finished. `baseline_match` says how it matched. A baseline
-on other data (another shortlist) still gets a delta, labelled unpaired, because Round 1 compares shortlists to R0.
+a sheet ID such as R0: then, among finished, non-stub runs with that sheet_id, the one with the same data fingerprint,
+then the same seed, then the same commit, then the latest finished. Seed comes before commit so that seed 1 of an
+experiment is compared with seed 1 of the baseline even when another seed of the baseline shares its commit.
+`baseline_match` says how it matched. A baseline on other data (another shortlist) still gets a delta, labelled
+unpaired, because Round 1 compares shortlists to R0.
+
+Means over seeds. Runs with a sheet_id are averaged with every finished run of the same sheet_id, arm, data and
+settings (the experiment file's contents apart from its seed list), whatever the experiment file's name or commit:
+seeds 1 and 2 added later in a second file join seed 0. Runs without a sheet_id are grouped as before, by
+experiment, arm and commit. `runs_in_mean` lists the runs behind each mean.
 """
 
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -35,7 +43,7 @@ LEDGER_COLUMNS = [
     "val_r1_micro", "val_r5_micro", "val_r1_macro", "val_r5_macro", "val_r10_macro",
     "val_auroc", "val_shortlist_coverage", "val_issues", "best_step", "steps",
     "baseline", "baseline_run_id", "baseline_val_r10", "baseline_val_r10_mean_over_seeds", "baseline_seeds_in_mean",
-    "delta_val_r10_unpaired", "baseline_match", "error", "commit", "branch", "gpu", "start", "end",
+    "delta_val_r10_unpaired", "baseline_match", "error", "commit", "branch", "gpu", "start", "end", "runs_in_mean",
 ]
 # The spreadsheet's columns the paste block fills, in the sheet's order. In the "Next experiments" tab, Status and
 # the two Val R@10 columns sit side by side (M, N, O in the copy of 2026-12-09), so one tab-separated line fills them;
@@ -65,13 +73,27 @@ def marker(drive: Path, run_id: str) -> Path:
     return runs.runs_root(drive) / MARKER_FOLDER / f"{run_id}.txt"
 
 
+def _recipe(r: dict) -> str:
+    """What a run was asked to do, apart from its seed: the experiment file's settings and this arm's entry."""
+    config = dict(r.get("config") or {})
+    grid = config.pop("grid", None) or {}
+    return json.dumps({"settings": config, "arm": (grid.get("arm") or {}).get(r["arm"])}, sort_keys=True, default=str)
+
+
+def _group_key(r: dict) -> tuple:
+    """Runs with equal keys are seeds of one thing, and the sheet's Val R@10 columns are means over them."""
+    common = (r["arm"], _kind(r), bool(r.get("old_folder")))
+    if r.get("sheet_id"):    # one sheet row: same data and settings, whatever the experiment file's name or commit
+        return ("sheet", r["sheet_id"], r.get("fingerprint"), _recipe(r), *common)
+    return ("experiment", r["experiment"], r.get("commit"), *common)
+
+
 def seed_group(run: dict, every: list[dict]) -> list[dict]:
-    """The finished runs of the same experiment, arm, commit and kind as `run` (one per seed, the latest), by seed.
-    The sheet's Val R@10 columns are means over these."""
+    """The finished runs that are seeds of the same thing as `run` (see _group_key), one per seed (the latest), by seed."""
     latest: dict[int, dict] = {}
+    key = _group_key(run)
     for r in sorted(every, key=lambda r: (r.get("end") or "", r["run_id"])):
-        if (r["status"] == "done" and (r["experiment"], r["arm"], r.get("commit"), _kind(r), bool(r.get("old_folder")))
-                == (run["experiment"], run["arm"], run.get("commit"), _kind(run), bool(run.get("old_folder")))):
+        if r["status"] == "done" and _group_key(r) == key:
             latest[r["seed"]] = r
     return [latest[s] for s in sorted(latest)]
 
@@ -100,12 +122,14 @@ def find_baseline(run: dict, every: list[dict]) -> tuple[dict | None, str]:
                       and bool(r.get("smoke")) == bool(run.get("smoke")) and r["run_id"] != run["run_id"]]
         if not candidates:
             return None, f"no finished run with sheet ID {want} yet"
-        base = max(candidates, key=lambda r: (r.get("commit") == run.get("commit"),
-                                              r.get("fingerprint") == run.get("fingerprint"),
-                                              r.get("seed") == run.get("seed"), r.get("end") or "", r["run_id"]))
+        base = max(candidates, key=lambda r: (r.get("fingerprint") == run.get("fingerprint"),
+                                              r.get("seed") == run.get("seed"),
+                                              r.get("commit") == run.get("commit"), r.get("end") or "", r["run_id"]))
         how = f"sheet ID {want}" + (f", chosen from {len(candidates)} finished runs" if len(candidates) > 1 else "")
     parts = [how, "same commit" if base.get("commit") == run.get("commit") else "other commit",
              "same data" if base.get("fingerprint") == run.get("fingerprint") else DIFFERENT_DATA]
+    if base.get("seed") != run.get("seed"):
+        parts.append(f"baseline seed {base.get('seed')}, this run seed {run.get('seed')}")
     if base.get("old_folder"):
         parts.append(f"read from the old {runs.OLD_RUNS_FOLDER}/ folder")
     return base, "; ".join(parts)
@@ -141,6 +165,7 @@ def ledger_table(drive: Path) -> pd.DataFrame:
             "baseline_match": match, "error": (r.get("error") or "")[:ERROR_CHARS],
             "commit": (r.get("commit") or "")[:7] + ("-dirty" if r.get("dirty") else ""),
             "branch": r.get("branch"), "gpu": r.get("gpu"), "start": r.get("start"), "end": r.get("end"),
+            "runs_in_mean": " ".join(g["run_id"] for g in group),
         })
     for b in (b for b in bad if not b["old_folder"]):
         rows.append({"run_id": b["run_id"], "experiment": b["experiment"], "status": "unreadable", "error": b["problem"]})
@@ -176,7 +201,7 @@ def _blank(value) -> bool:
 def paste_block(row: dict, table: pd.DataFrame | None = None) -> str:
     """The text a person pastes into the run's sheet row (`row`: a row of the ledger table, as a dict).
 
-    Values are means over the finished seeds of the same experiment, arm and commit (`seeds_in_mean`). A baseline
+    Values are means over the finished seeds of the same sheet row, data and settings (`runs_in_mean`). A baseline
     value is printed only with the run(s) it came from; with no baseline run, no baseline value is printed at all."""
     rid = row["run_id"]
     if row["status"] != "done":
@@ -186,9 +211,7 @@ def paste_block(row: dict, table: pd.DataFrame | None = None) -> str:
     if _blank(row.get("sheet_id")):
         return f"{rid}: no sheet_id in its experiment file, so no sheet row (val R@10 {_cell(row['val_r10'])})"
     seeds = str(row["seeds_in_mean"]).split()
-    group_ids = [rid] if table is None else list(table[(table.experiment == row["experiment"]) & (table.arm == row["arm"])
-                                                      & (table.commit == row["commit"]) & (table.status == "done")
-                                                      & (table.kind == "run")].sort_values("seed").run_id)
+    group_ids = [rid] if _blank(row.get("runs_in_mean")) else str(row["runs_in_mean"]).split()
     over = f"mean over {len(seeds)} seed{'s' if len(seeds) != 1 else ''} ({', '.join(seeds)})"
     mine = _cell(row["val_r10_mean_over_seeds"])
     is_base = _blank(row.get("baseline"))
@@ -224,7 +247,7 @@ def paste_block(row: dict, table: pd.DataFrame | None = None) -> str:
 
 def paste_blocks(table: pd.DataFrame, run_ids: list[str] | None = None, unrecorded_only: bool = True) -> list[str]:
     """Paste blocks for `run_ids` (an unknown id is refused), or for every finished run not yet in the sheet
-    (one block per sheet row and commit, however many seeds it has)."""
+    (one block per group of seeds: see _group_key)."""
     rows = {r["run_id"]: r for r in table.to_dict("records")}
     if run_ids is not None:
         unknown = [r for r in run_ids if r not in rows]
@@ -236,7 +259,7 @@ def paste_blocks(table: pd.DataFrame, run_ids: list[str] | None = None, unrecord
         todo = set(not_recorded(table)) if unrecorded_only else set(rows)
         chosen, seen = [], set()
         for r in reversed(list(rows.values())):   # the latest seed of a group stands for the group
-            key = (r["experiment"], r["arm"], r["commit"], r["sheet_id"])
+            key = r["runs_in_mean"] if not _blank(r.get("runs_in_mean")) else r["run_id"]
             if r["run_id"] in todo and key not in seen:
                 seen.add(key)
                 chosen.append(r)
