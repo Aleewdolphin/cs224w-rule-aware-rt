@@ -888,7 +888,7 @@ display(cov_tbl.round(3).T)
 md(r'''
 ## 9. Write the Rules and RuleLinks tables
 
-By hand: into each export's `db/` folder, at the threshold chosen above. Pipeline mode: into the rule-build folder, one sub-folder per repository, with **every** usable rule down to the lowest threshold tried. Rules are numbered from the highest confidence down, so keeping only the rules at or above a threshold keeps the same ids; the threshold is then chosen per experiment (`rule_min_conf` in the experiment file) without a new rule build.
+By hand: into each export's `db/` folder, at the threshold chosen above. Pipeline mode: into the rule-build folder, one sub-folder per repository, with every usable **maxad-4** rule (one link, parallel and chain: `EXPORT_CFG`) down to `EXPORT_MIN_CONF` = 0.10, not the validation choice; the validation choice above is used only for the propagation baseline. The floor keeps the rule zip small: chains through same-file or same-class links are dense. If the links still exceed `EXPORT_MAX_LINK_ROWS`, the lowest-confidence chain rules are dropped (printed, and recorded in `manifest.json` under `exported`). Rules are numbered from the highest confidence down, so keeping only the rules at or above a threshold keeps the same ids; the threshold is then chosen per experiment (`rule_min_conf` in the experiment file) without a new rule build.
 
 - **`rules`** (no time column: mined once from training fixes, so it is static): one row per usable rule at the chosen threshold, with its template (the link pattern that RT's per-template attention weight β_t is shared over), its shape (one link, chain, parallel), a plain-English description for RT to read as text, and the recounted support, head coverage and standard confidence. With pooled rules every repository gets the same table and ids.
 - **`rule_links`**: one row per (issue, candidate f, candidate g, rule): "if g is changed, f probably is too", time = the issue's time, built from facts dated at or before it. f and g are both in the issue's shortlist (`candidates`).
@@ -922,11 +922,94 @@ def check_links_dated(R, row, L, rules):
             ts = np.array([first[r].get((x, y), pd.NaT) for x, y in zip(a, b)], dtype="datetime64[ns]")
             assert (~np.isnat(ts)).all() and (ts <= t).all(), f"rule link from a fact after the issue ({r})"
 
-WRITE_TAU = min(TAUS) if SPEC else BEST_TAU   # pipeline mode keeps every confidence; the threshold is applied later
+def check_chain_links_dated(R, row, L, rules):
+    """Leakage check for chains (two steps: f -r1- h -r2- g, each step one relation or parallel relations): every
+    link (f, g) must have some h with every relation of both steps backed by facts first dated <= the issue's time.
+    Recomputed from R["events"] (first date per pair; cochangeOften: the date of the 3rd co-change commit), not
+    from TimeGraph, so it checks rule_links() independently."""
+    t = np.datetime64(row["time"], "ns")
+    N = R["N"]
+    if "first_dated" not in R:
+        R["first_dated"] = {}
+    at_t = {}   # (relation, forward) -> adjacency at this issue's time
+    for k in np.unique(L[:, 2]):
+        path = rules.path[k]
+        if len(path) == 1:
+            continue
+        sel = L[L[:, 2] == k]
+        a_lin, b_lin = R["flin"][sel[:, 0]], R["flin"][sel[:, 1]]
+        M = None
+        for j, step in enumerate(path):
+            A = None
+            for r, fwd in step:
+                if r not in R["first_dated"]:
+                    e = R["events"]["cochange" if r == "cochangeOften" else r]
+                    if r == "cochangeOften":
+                        e = e.sort_values("time", kind="stable")
+                        e = e[e.groupby(["a", "b"]).cumcount() == COCHANGE_OFTEN - 1][["a", "b", "time"]]
+                    else:
+                        e = e.groupby(["a", "b"], as_index=False).time.min()
+                    R["first_dated"][r] = (e.a.values, e.b.values, e.time.values.astype("datetime64[ns]"))
+                if (r, fwd) not in at_t:
+                    a, b, tt = R["first_dated"][r]
+                    m = tt <= t
+                    X = sp.csr_matrix((np.ones(m.sum()), (a[m], b[m])), shape=(N, N))
+                    at_t[(r, fwd)] = X if fwd else X.T.tocsr()
+                X = at_t[(r, fwd)]
+                A = X if A is None else A.multiply(X).tocsr()
+            if j == 0:
+                A = A[np.unique(a_lin)]
+                rows = {x: i for i, x in enumerate(np.unique(a_lin))}
+            M = A if M is None else M @ A
+        M = M.tocsr()
+        ok = np.asarray(M[[rows[x] for x in a_lin], b_lin]).ravel() > 0
+        assert ok.all(), f"chain rule link from a fact after the issue ({rules.template[k]})"
+
+# What the pipeline exports. Validation above picks BEST_CFG (maxad 3: one-link rules only) for the propagation
+# baseline. The exported tables instead use the maxad-4 rules, so they also hold the two-link rules (shape `chain`:
+# f -r1- h -r2- g, and `parallel`: f, g linked by two relations at once). One-link rules mostly repeat edges RT
+# already reads in the export; a chain links functions that no single edge links. By hand (no SPEC) nothing changes.
+EXPORT_CFG = ("pooled", 4) if SPEC else BEST_CFG
+# The lowest confidence written. Was min(TAUS) = 0.01 in pipeline mode; with maxad 4 that holds 113 rules, and chains
+# through sameFile / sameClass / cochange would give tens of millions of links (the rule zip must stay small enough
+# to upload, about 40 MB). 0.10 keeps 27 pooled rules on dev6 (5 one-link, 10 chain, 12 parallel).
+EXPORT_MIN_CONF = 0.10 if SPEC else BEST_TAU
+# Size guard (pipeline mode): if the links of all repositories together exceed this many rows (about 1.6 bytes a row
+# zipped, from the Nov 11 dev6 build), chain rules are dropped from the lowest confidence up until they fit.
+EXPORT_MAX_LINK_ROWS = 25_000_000
+export_rules = CONFIGS[EXPORT_CFG]
+WRITE_TAU = EXPORT_MIN_CONF   # pipeline mode: the threshold per experiment is applied later (rule_min_conf)
+CHAIN_MIN_CONF = WRITE_TAU
+
+# link rows per rule, before writing (LINKS already holds every rule at confidence >= min(TAUS))
+_rr = export_rules(REPOS[0])
+_rr = _rr[_rr.path.notna() & (_rr.std_confidence >= WRITE_TAU)]
+_n = pd.Series(0, index=_rr.index, dtype=np.int64)
+for repo in REPOS:
+    for L in LINKS[EXPORT_CFG][repo]:
+        if len(L):
+            idx, cnt = np.unique(L[:, 2], return_counts=True)
+            _n = _n.add(pd.Series(cnt, index=idx), fill_value=0).astype(np.int64)
+_n = _n.reindex(_rr.index).fillna(0).astype(np.int64)
+link_count = _rr.assign(link_rows=_n.values)[["template", "shape", "std_confidence", "support", "link_rows"]]
+print(f"rules at confidence >= {WRITE_TAU} (rules {EXPORT_CFG[0]}, maxad {EXPORT_CFG[1]}) and their link rows, all repositories:")
+display(link_count.sort_values("std_confidence", ascending=False).round(3))
+display(link_count.groupby("shape").agg(rules=("template", "size"), link_rows=("link_rows", "sum")))
+if SPEC and link_count.link_rows.sum() > EXPORT_MAX_LINK_ROWS:
+    chains = link_count[link_count["shape"] == "chain"].sort_values("std_confidence")
+    total = link_count.link_rows.sum()
+    for conf, n in zip(chains.std_confidence, chains.link_rows):
+        if total <= EXPORT_MAX_LINK_ROWS:
+            break
+        total -= n
+        CHAIN_MIN_CONF = float(np.nextafter(conf, 1))
+    print(f"size guard: chain rules kept only at confidence >= {CHAIN_MIN_CONF:.4f}; {total:,} link rows")
+
 written, LINKS_PER_TEMPLATE = {}, {}
 for repo, R in DATA.items():
-    rr = best_rules(repo)
-    rr = rr[rr.path.notna() & (rr.std_confidence >= WRITE_TAU)].sort_values(["std_confidence", "support", "template"], ascending=[False, False, True])
+    rr = export_rules(repo)
+    rr = rr[rr.path.notna() & (rr.std_confidence >= WRITE_TAU) & ((rr["shape"] != "chain") | (rr.std_confidence >= CHAIN_MIN_CONF))]
+    rr = rr.sort_values(["std_confidence", "support", "template"], ascending=[False, False, True])
     rules_tbl = pd.DataFrame({
         "rule_id": np.arange(len(rr)),
         "template": rr.template.values,
@@ -937,14 +1020,15 @@ for repo, R in DATA.items():
         "support": rr.support.values,
         "head_coverage": rr.head_coverage.values,
         "std_confidence": rr.std_confidence.values,
-        "mined_from": "pooled training fixes of " + "+".join(POOL) if BEST_CFG[0] == "pooled" else f"training fixes of {repo}",
+        "mined_from": "pooled training fixes of " + "+".join(POOL) if EXPORT_CFG[0] == "pooled" else f"training fixes of {repo}",
     })
     new_id = dict(zip(rr.index, rules_tbl.rule_id))
     link_rows = []
-    for row, L in zip(R["issue_rows"], LINKS[BEST_CFG][repo]):
+    for row, L in zip(R["issue_rows"], LINKS[EXPORT_CFG][repo]):
         L = L[np.isin(L[:, 2], rr.index)]
         if len(L):
-            check_links_dated(R, row, L, best_rules(repo))
+            check_links_dated(R, row, L, export_rules(repo))
+            check_chain_links_dated(R, row, L, export_rules(repo))
             link_rows.append(pd.DataFrame({"issue_id": row["issue_id"], "function_id": L[:, 0], "other_function_id": L[:, 1],
                                            "rule_id": [new_id[k] for k in L[:, 2]], "time": row["time"]}))
     links_tbl = pd.concat(link_rows, ignore_index=True) if link_rows else pd.DataFrame(columns=["issue_id", "function_id", "other_function_id", "rule_id", "time"])
@@ -983,7 +1067,7 @@ for repo, R in DATA.items():
                      "candidates with a link (share)": links_tbl.groupby("issue_id").function_id.nunique().sum() / len(cand)}
     per_template = links_tbl.merge(rules_tbl[["rule_id", "template"]], on="rule_id").groupby("template").size() / n_iss
     LINKS_PER_TEMPLATE[repo] = per_template
-print("leakage check passed: every RuleLink of a one-link or parallel rule is backed by facts dated at or before its issue")
+print("leakage check passed: every RuleLink (one link, parallel, and chain through some function) is backed by facts dated at or before its issue")
 display(pd.DataFrame(written).T.round(3))
 print("RuleLinks per issue, by rule template:")
 display(pd.DataFrame(LINKS_PER_TEMPLATE).round(1))
@@ -1008,8 +1092,10 @@ if SPEC:
         "applied_to": {r: SPEC["repos"][r]["export_id"] for r in REPOS},
         "relations": [r for r in REL_TEXT if r in used],
         "amie": {"version": AMIE_VERSION, "jar_sha256": AMIE_SHA256, "java": JAVA_VERSION, "min_support": MINS,
-                 "min_head_coverage": MINHC, "max_len": BEST_CFG[1], "confidence": "standard", "commands": COMMANDS},
+                 "min_head_coverage": MINHC, "max_len": EXPORT_CFG[1], "confidence": "standard", "commands": COMMANDS},
         "chosen": CHOSEN, "min_confidence_written": WRITE_TAU, "self_support_filter": True,
+        "exported": {"rules": EXPORT_CFG[0], "maxad": EXPORT_CFG[1], "min_std_confidence": WRITE_TAU,
+                     "chain_min_std_confidence": CHAIN_MIN_CONF, "max_link_rows": EXPORT_MAX_LINK_ROWS},
         "counts": {"rules": written[REPOS[0]]["rules"], "rule_links": {r: written[r]["rule_links"] for r in REPOS}},
     }, open(Path(SPEC["out"]) / "manifest.json", "w"), indent=2)
     print(f"rule build {SPEC['id']}: manifest.json written; mined on {POOL}, applied to {REPOS}")
