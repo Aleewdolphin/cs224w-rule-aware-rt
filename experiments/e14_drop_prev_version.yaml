@@ -1,0 +1,20 @@
+# E14 (team sheet, "Next experiments"): drop the previous-version link from what RT reads.
+# Question: the export holds one row per function VERSION and a link from each version to the one before it. Does
+# that link spend RT's 1,024 context cells on old copies of functions (function rows take 72% of the context today)?
+# Does RT rank better when the link is gone and the context holds more of the live graph?
+# Arm (one):
+#   no_prev_version  plain RT, same rows, `previous_version_id` (column and foreign key) removed from functions,
+#                    classes and files in the view (drop_links: [previous_version]); no new export.
+# Comparison: R0, dev6_rules' plain run (validation Recall@10 0.407 seed 0; 0.396 over 3 seeds), the same recipe.
+# Runs are numbered arms first, then seeds: run 0 = no_prev_version seed 0. SHARD "i/n" runs run k when k % n == i,
+# so with one run SHARD is not needed ("0/1").
+# Gate and limits: notes/experiments/E14_drop_prev_version.md.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    no_prev_version: {view: {tables: plain, drop_links: [previous_version]}, sheet_id: E14, round: R2, baseline: R0}
+  seed: [0]
+resume_on_drive: true       # a Colab tab that closes resumes where it stopped (Run all again)
+outcome:                     # filled in after evaluation
