@@ -112,7 +112,7 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
      arm:
        plain: {view: {tables: plain}}
        rules: {view: {tables: rules, rule_min_conf: 0.1}}   # optional: rule_shapes: [one link, chain, parallel]
-       # control: rule_shuffle_seed: 0 permutes other_function_id within each (issue, rule); counts stay, pairing breaks
+       # control: rule_shuffle_seed: 0 relabels each issue's shortlist by one random permutation (all rules); structure stays
      seed: [0]
    baseline_arm: plain
    outcome:                     # fill in after evaluation

@@ -1,7 +1,8 @@
 # E09 (team sheet, "Next experiments"): do the rule tables help because of WHICH functions they link?
 # Two controls for E28 (dev6_rules' rules arm, confidence >= 0.05), same recipe as dev6_rules:
-#   shuffled  the same 9 rules and the same number of links, but within each (issue, rule) the linked-to function
-#             (other_function_id) is permuted, so only who is linked to whom is broken (rule_shuffle_seed).
+#   shuffled  the same 9 rules and exactly the same link structure, but each issue's shortlist is relabeled by one
+#             random permutation (shared by all rules), so the links no longer say which function is which
+#             (rule_shuffle_seed).
 #   sparse    the real links of the 4 rules with confidence >= 0.11 (calls and overrides, both directions;
 #             sameClass at 0.103 drops out), far fewer links per issue.
 # Both are compared with R0, dev6_rules' plain run, by its run id. No arm here is plain, so no baseline_arm.

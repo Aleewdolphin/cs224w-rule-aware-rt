@@ -604,49 +604,56 @@ def view_label(view: dict, manifest: dict | None = None) -> str:
             + (f"+shuffle{seed}" if seed is not None else ""))
 
 
-def shuffle_rule_links(links, seed: int):
-    """A control for the rule tables: the same links, but WHO is linked to WHOM is random.
+def shuffle_rule_links(links, candidates, seed: int):
+    """A control for the rule tables: the same link structure, detached from which function is which.
 
-    Within each (issue_id, rule_id) group, `other_function_id` is permuted among that group's links. Every row keeps
-    its issue, rule, confidence, time and `function_id`, and its place in the table; each function keeps its number
-    of links per rule on both sides (as f and as g). Only the pairing is broken. A permutation may leave a link as it
-    was, or pair a function with itself; neither is prevented.
+    For each issue, one random permutation pi of that issue's shortlist (its rows in `candidates`, every
+    shortlisted function, linked or not) relabels every link of the issue, in every rule: (f, g) -> (pi(f), pi(g)).
+    The same pi serves all rules of the issue. So each rule's links keep their shape exactly (out- and in-degree
+    sequences, direction, clusters, no self-links, no duplicates), and every row keeps its issue, rule, confidence,
+    time and place in the table; only which functions they connect is random.
 
-    Deterministic and independent of the input's row order: each group's links are put in (function_id,
-    other_function_id) order before permuting, and each group draws from its own numpy Generator seeded with
-    (seed, issue_id, rule_id). (Two rows that are equal in every column could swap places with the input's order;
-    the export has no such rows, and the table would be the same anyway.)
+    Deterministic and independent of row order: each issue's shortlist is sorted by function id and permuted by a
+    numpy Generator seeded with (seed, issue_id). A link to a function outside its issue's shortlist is refused.
     """
     import numpy as np
     import pandas as pd
 
     check_shuffle_seed({"tables": "rules", "rule_shuffle_seed": seed})
     links = links.copy()
-    if len(links) < 2:
+    if len(links) == 0:
         return links
-    issue, rule = links.issue_id.to_numpy("int64"), links.rule_id.to_numpy("int64")
-    f, g = links.function_id.to_numpy("int64"), links.other_function_id.to_numpy("int64")
-    if (issue < 0).any() or (rule < 0).any():
-        raise PipelineError("rule_links: issue_id and rule_id must be >= 0 to seed the shuffle")
-    order = np.lexsort((g, f, rule, issue))   # by issue, then rule, then f, then g
-    i_s, r_s, g_s = issue[order], rule[order], g[order]
-    starts = np.flatnonzero(np.r_[True, (i_s[1:] != i_s[:-1]) | (r_s[1:] != r_s[:-1])])
-    ends = np.r_[starts[1:], len(order)]
-    new_g = g.copy()
+    cand = candidates[["issue_id", "function_id"]].drop_duplicates()
+    cand = cand.astype("int64").sort_values(["issue_id", "function_id"], kind="stable").reset_index(drop=True)
+    if (cand.issue_id < 0).any():
+        raise PipelineError("candidates: issue_id must be >= 0 to seed the shuffle")
+    linked = set(np.unique(links.issue_id.to_numpy("int64")))
+    cand = cand[cand.issue_id.isin(linked)].reset_index(drop=True)
+    issue, fn = cand.issue_id.to_numpy(), cand.function_id.to_numpy()
+    starts = np.flatnonzero(np.r_[True, issue[1:] != issue[:-1]])
+    ends = np.r_[starts[1:], len(issue)]
+    image = fn.copy()
     for a, b in zip(starts, ends):
-        if b - a > 1:
-            rng = np.random.default_rng([seed, int(i_s[a]), int(r_s[a])])
-            new_g[order[a:b]] = g_s[a:b][rng.permutation(b - a)]
-    links["other_function_id"] = pd.array(new_g, dtype=links.other_function_id.dtype)
+        rng = np.random.default_rng([seed, int(issue[a])])
+        image[a:b] = fn[a:b][rng.permutation(b - a)]
+    pi = pd.Series(image, index=pd.MultiIndex.from_arrays([issue, fn]))
+    for col in ("function_id", "other_function_id"):
+        key = pd.MultiIndex.from_arrays([links.issue_id.to_numpy("int64"), links[col].to_numpy("int64")])
+        new = pi.reindex(key)
+        if new.isna().any():
+            raise PipelineError(f"rule_links: {int(new.isna().sum())} links have a {col} outside their issue's "
+                                "shortlist (candidates), so they cannot be relabeled")
+        links[col] = pd.array(new.to_numpy("int64"), dtype=links[col].dtype)
     return links
 
 
-def apply_view(rules, links, view: dict, manifest: dict):
+def apply_view(rules, links, view: dict, manifest: dict, candidates=None):
     """The rule tables as one experiment arm sees them: rules at or above `rule_min_conf` (default: the threshold the
     rule build chose on validation), optionally only some shapes. Rule ids are renumbered 0..n-1 in the same order;
     with a threshold alone that changes nothing, because rules are numbered from the highest confidence down.
-    `rule_shuffle_seed` (optional): after that filter, the links are shuffled within each (issue, rule) group
-    (shuffle_rule_links), a control that keeps every count and breaks only the pairing."""
+    `rule_shuffle_seed` (optional): after that filter, each issue's functions are relabeled by one random
+    permutation of its shortlist (`candidates`, db/candidates.parquet; shuffle_rule_links), a control that keeps
+    the link structure exactly and breaks only which functions it connects."""
     conf = view.get("rule_min_conf")
     conf = manifest["chosen"]["min_std_confidence"] if conf is None else conf
     if conf < manifest.get("min_confidence_written", 0):
@@ -665,7 +672,9 @@ def apply_view(rules, links, view: dict, manifest: dict):
         links["rule_id"] = links.rule_id.map(new_id).astype("Int64")
         rules["rule_id"] = list(new_id.values())
     if view.get("rule_shuffle_seed") is not None:
-        links = shuffle_rule_links(links, view["rule_shuffle_seed"])
+        if candidates is None:
+            raise PipelineError("rule_shuffle_seed needs the export's candidates table (each issue's shortlist)")
+        links = shuffle_rule_links(links, candidates, view["rule_shuffle_seed"])
     return rules, links
 
 
@@ -715,8 +724,11 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
         out = dest / "relbench" / f"grepo-{repo}"
         shutil.copytree(exports[repo], out, ignore=shutil.ignore_patterns("results", ".unpacked"))
         if view["tables"] == "rules":
+            shortlist = (pd.read_parquet(out / "db" / "candidates.parquet", columns=["issue_id", "function_id"])
+                         if view.get("rule_shuffle_seed") is not None else None)
             rules, links = apply_view(pd.read_parquet(rule_folder / repo / "rules.parquet"),
-                                      pd.read_parquet(rule_folder / repo / "rule_links.parquet"), view, manifest)
+                                      pd.read_parquet(rule_folder / repo / "rule_links.parquet"), view, manifest,
+                                      candidates=shortlist)
             rules.to_parquet(out / "db" / "rules.parquet", index=False)
             links.to_parquet(out / "db" / "rule_links.parquet", index=False)
             man = yaml.safe_load((out / "manifest.yaml").read_text())

@@ -325,6 +325,9 @@ def test_views_plain_drops_rule_tables_and_rules_filters_by_confidence(world):
 # rule_shuffle_seed: the shuffled-links control
 # ---------------------------------------------------------------------------------------------------
 
+SHORTLIST = list(range(100, 112))   # every issue's shortlist: 12 functions, two of them (110, 111) never linked
+
+
 def many_links() -> pd.DataFrame:
     """Rule links with the export's columns and dtypes: 3 issues, 2 rules, several links per (issue, rule)."""
     import numpy as np
@@ -342,54 +345,74 @@ def many_links() -> pd.DataFrame:
     return df
 
 
-def per_group(df: pd.DataFrame, col: str) -> dict:
-    return {k: sorted(v) for k, v in df.groupby(["issue_id", "rule_id"])[col].apply(list).items()}
+def shortlist(issues=(0, 1, 2)) -> pd.DataFrame:
+    return pd.DataFrame([{"candidate_id": 100 * i + k, "issue_id": i, "function_id": f}
+                         for i in issues for k, f in enumerate(SHORTLIST)])
 
 
-def test_shuffled_links_keep_every_count_and_column_and_break_only_the_pairing():
-    links = many_links()
-    out = runs.shuffle_rule_links(links, 0)
+def degrees(df: pd.DataFrame, col: str) -> dict:
+    """Per (issue, rule): the sorted list of how many links each function has in `col` (out- or in-degrees)."""
+    return {k: sorted(v.value_counts().tolist()) for k, v in df.groupby(["issue_id", "rule_id"])[col]}
+
+
+def test_shuffled_links_keep_the_structure_and_relabel_the_functions():
+    links, cands = many_links(), shortlist()
+    out = runs.shuffle_rule_links(links, cands, 0)
     assert len(out) == len(links) and list(out.columns) == list(links.columns) and (out.dtypes == links.dtypes).all()
-    for col in ("issue_id", "function_id", "rule_id", "confidence", "time"):   # row by row, unchanged
+    for col in ("issue_id", "rule_id", "confidence", "time"):   # row by row, unchanged
         pd.testing.assert_series_equal(out[col], links[col])
-    assert per_group(out, "function_id") == per_group(links, "function_id")
-    assert per_group(out, "other_function_id") == per_group(links, "other_function_id")
-    assert (out.other_function_id != links.other_function_id).mean() > 0.5, "the pairing must actually change"
+    assert degrees(out, "function_id") == degrees(links, "function_id")
+    assert degrees(out, "other_function_id") == degrees(links, "other_function_id")
+    assert not (out.function_id == out.other_function_id).any(), "no self-links"
+    assert not out.duplicated(["issue_id", "function_id", "other_function_id", "rule_id"]).any(), "no duplicate rows"
+    assert set(out.function_id) | set(out.other_function_id) <= set(SHORTLIST)
+    assert (out.function_id != links.function_id).mean() > 0.5, "the functions must actually change"
+    for issue, grp in links.groupby("issue_id"):   # one permutation per issue, the same for every rule
+        new = out.loc[grp.index]
+        pairs = list(zip(grp.function_id, new.function_id)) + list(zip(grp.other_function_id, new.other_function_id))
+        assert len(dict(pairs)) == len(set(pairs)), f"issue {issue}: one function mapped to two"
+    assert (out.function_id.isin([110, 111]) | out.other_function_id.isin([110, 111])).any(), \
+        "functions without links are part of the permutation"
     pd.testing.assert_frame_equal(links, many_links())   # the input is not changed in place
 
 
 def test_shuffled_links_are_the_same_whatever_the_seed_run_or_row_order():
-    links = many_links()
-    one, two = runs.shuffle_rule_links(links, 0), runs.shuffle_rule_links(links, 0)
+    links, cands = many_links(), shortlist()
+    one, two = runs.shuffle_rule_links(links, cands, 0), runs.shuffle_rule_links(links, cands, 0)
     pd.testing.assert_frame_equal(one, two)
-    scrambled = links.sample(frac=1, random_state=3)
-    again = runs.shuffle_rule_links(scrambled, 0).loc[links.index]
-    pd.testing.assert_frame_equal(again, one)
-    assert not runs.shuffle_rule_links(links, 1).equals(one), "another seed, another shuffle"
+    again = runs.shuffle_rule_links(links.sample(frac=1, random_state=3), cands.sample(frac=1, random_state=4), 0)
+    pd.testing.assert_frame_equal(again.loc[links.index], one)
+    assert not runs.shuffle_rule_links(links, cands, 1).equals(one), "another seed, another shuffle"
 
 
-def test_shuffle_seed_in_a_view_changes_the_label_and_nothing_else_when_absent(world):
+def test_a_link_outside_its_issues_shortlist_is_refused():
+    with pytest.raises(PipelineError, match="outside their issue's shortlist"):
+        runs.shuffle_rule_links(many_links(), shortlist(issues=(0, 1)), 0)
+
+
+def test_shuffle_seed_in_a_view_changes_the_label_and_nothing_when_absent(world):
     ds = runs.load_dataset("tiny", world["root"])
     real = runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.01}, world["tmp"] / "real", world["drive"])
     shuf = runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.01, "rule_shuffle_seed": 0},
                                  world["tmp"] / "shuf", world["drive"])
     assert real["view"] == "rules>=0.01" and shuf["view"] == "rules>=0.01+shuffle0"
     assert real["counts"] == shuf["counts"]
-    # the tiny build has one link per (issue, rule): nothing to permute, so the tables are equal too
-    for name in ("rules.parquet", "rule_links.parquet"):
-        a = (world["tmp"] / "real" / "relbench" / "grepo-alpha" / "db" / name).read_bytes()
-        assert a == (world["tmp"] / "shuf" / "relbench" / "grepo-alpha" / "db" / name).read_bytes()
+    db = "relbench/grepo-alpha/db/rule_links.parquet"
+    a, b = pd.read_parquet(world["tmp"] / "real" / db), pd.read_parquet(world["tmp"] / "shuf" / db)
+    assert a.drop(columns=["function_id", "other_function_id"]).equals(b.drop(columns=["function_id", "other_function_id"]))
     rules = pd.read_parquet(world["tmp"] / "build" / "pool-tiny_2026-01-01_ab12cd3" / "alpha" / "rules.parquet")
-    links = many_links()
+    links, cands = many_links(), shortlist()
     for view in ({"tables": "rules", "rule_min_conf": 0.01}, {"tables": "rules", "rule_min_conf": 0.2}):
         r0, l0 = runs.apply_view(rules, links, view, world["manifest"])
-        r1, l1 = runs.apply_view(rules, links, {**view, "rule_shuffle_seed": None}, world["manifest"])
+        r1, l1 = runs.apply_view(rules, links, {**view, "rule_shuffle_seed": None}, world["manifest"], candidates=cands)
         pd.testing.assert_frame_equal(l0, l1)
         pd.testing.assert_frame_equal(r0, r1)
-        _, l2 = runs.apply_view(rules, links, {**view, "rule_shuffle_seed": 0}, world["manifest"])
+        _, l2 = runs.apply_view(rules, links, {**view, "rule_shuffle_seed": 0}, world["manifest"], candidates=cands)
         assert len(l2) == len(l0) and not l2.equals(l0)
-        assert per_group(l2, "other_function_id") == per_group(l0, "other_function_id")
+        assert degrees(l2, "other_function_id") == degrees(l0, "other_function_id")
         assert runs.view_label(view) != runs.view_label({**view, "rule_shuffle_seed": 0})
+        with pytest.raises(PipelineError, match="candidates"):
+            runs.apply_view(rules, links, {**view, "rule_shuffle_seed": 0}, world["manifest"])
 
 
 def test_shuffle_seed_is_refused_on_a_plain_view_and_when_not_a_whole_number(world):
