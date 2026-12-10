@@ -462,6 +462,9 @@ def todo(exp: dict, git: dict, drive: Path, shard: str | None = None, claim: boo
     here = {r["run_id"] for r in runs}
     elsewhere = sorted(p.name for p in runs_root(drive).glob(f"{exp['name']}__*")
                        if p.name not in here and p.name.rsplit("__", 1)[-1] != commit_tag(git))
+    if runs_folder() != OLD_RUNS_FOLDER:   # the same experiment run before the rounds plan: named, never rerun or resumed here
+        elsewhere += sorted(f"{p.name} (in the old {OLD_RUNS_FOLDER}/ folder, read only)"
+                            for p in (Path(drive) / OLD_RUNS_FOLDER).glob(f"{exp['name']}__*"))
     part = f" (shard {shard})" if n > 1 else ""
     head = f"experiment {exp['name']} @ {commit_tag(git)}{part}: {len(runs)} runs, {done} done"
     line = f"{head} → {nxt['run_id']}" if nxt else f"{head}: nothing to do"

@@ -377,6 +377,10 @@ def test_runs_are_saved_once_and_the_todo_list_shrinks(world):
     other = {**GIT, "commit7": "9999999", "commit": "9999999" + "0" * 33}
     state = runs.todo(exp, other, world["drive"])   # another commit: its own to-do list, and it sees the earlier runs
     assert state["done"] == 0 and len(state["elsewhere"]) == 4
+    runs.drive_write(world["drive"] / "runs" / "exp__plain__s0__2e2c90b" / "run.json", json.dumps({"status": "running"}))
+    state = runs.todo(exp, other, world["drive"])   # a run of this experiment in the old folder is named, not resumed
+    assert state["elsewhere"][-1] == "exp__plain__s0__2e2c90b (in the old runs/ folder, read only)" and len(state["elsewhere"]) == 5
+    assert state["next"]["run_id"] == "exp__plain__s0__9999999" and state["next"]["status"] == "not started"
 
 
 def test_a_run_left_running_is_picked_up_again(world):
