@@ -380,7 +380,11 @@ def save_baselines(dataset: str, git: dict) -> None:
                       train_minutes=0.0, score_minutes=0.0)
         print(f"saved {run['run_id']}, status done ({len(per):,} candidates, {per.groupby(['repo', 'issue_id']).ngroups} issues)")
     from rule_aware_rt import ledger
-    print(ledger.rebuild(drive)["line"])
+    try:   # the baselines are saved; the ledger is derived from the run folders, so a failure here loses nothing
+        print(ledger.rebuild(drive)["line"])
+    except Exception as err:   # noqa: BLE001
+        print(f"WARNING: {runs.LEDGER_FILE} not rebuilt ({type(err).__name__}: {err}). The baselines are saved; "
+              "rebuild it with: python scripts/evaluate.py --ledger")
 
 
 def legacy_zip(dataset: str) -> None:

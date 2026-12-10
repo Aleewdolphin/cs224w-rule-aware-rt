@@ -40,7 +40,7 @@ def main() -> None:
     p.add_argument("--results-dir", type=Path, help="write or read the record here instead of results/")
     p.add_argument("--ledger", action="store_true",
                    help="rebuild runs_rounds/results.csv and print the sheet line of every finished run not yet in the sheet")
-    p.add_argument("--paste", nargs="+", metavar="RUN_ID", help="print the sheet line of these runs (rebuilds the ledger)")
+    p.add_argument("--paste", nargs="+", metavar="RUN_ID", help="print the sheet line of these runs (writes nothing)")
     p.add_argument("--mark-recorded", nargs="+", metavar="RUN_ID", help="note that these runs' lines are in the sheet")
     args = p.parse_args()
     pd.set_option("display.width", 250)
@@ -58,15 +58,17 @@ def main() -> None:
             drive = runs.drive_root()
         for rid in args.mark_recorded or []:
             print(ledger.mark_recorded(drive, rid))
-        if args.ledger or args.paste or args.mark_recorded:
+        if args.ledger or args.mark_recorded:
             result = ledger.rebuild(drive)
             print(result["line"])
             print(f"written: {result['path']}")
-            blocks = ledger.paste_blocks(result["table"], args.paste) if (args.ledger or args.paste) else []
+            blocks = ledger.paste_blocks(result["table"]) if args.ledger else []
             if blocks:
                 print("\n" + "\n\n".join(blocks))
             elif args.ledger:
                 print("no finished run is waiting to go into the sheet")
+        if args.paste:   # reads the run folders; results.csv is left as it is
+            print("\n\n".join(ledger.paste_blocks(ledger.ledger_table(drive), args.paste)))
         if args.all:
             table = evaluation.all_runs_table(drive, ROOT)
             print(f"{len(table)} runs on Drive, in {table.table.nunique() if len(table) else 0} table(s). "

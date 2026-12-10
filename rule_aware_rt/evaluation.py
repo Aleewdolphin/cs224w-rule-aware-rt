@@ -62,8 +62,12 @@ def experiment_runs(experiment: str, drive: Path, root: Path) -> tuple[list[dict
 
 
 def progress(experiment: str, drive: Path, root: Path) -> pd.DataFrame:
-    """One row per run of the experiment's grid (as in this checkout): done / running / failed / not started."""
-    found = runs.list_runs(drive, experiment)
+    """One row per run of the experiment's grid (as in this checkout): done / running / failed / not started.
+
+    A run in the old runs/ folder that is not done is history, not a live run: it shows as `old runs/: <status>`
+    (nothing will finish it into the new folder), and only when no run in runs_rounds/ covers that arm and seed.
+    """
+    found = [{**r, "status": status_label(r)} for r in runs.list_runs(drive, experiment, warn=False)]
     order = {"done": 0, "running": 1, "failed": 2}
     try:
         grid = [(r["arm"], r["seed"]) for r in runs.expand_grid(runs.load_experiment(experiment, root))]
@@ -71,18 +75,38 @@ def progress(experiment: str, drive: Path, root: Path) -> pd.DataFrame:
         grid = sorted({(r["arm"], r["seed"]) for r in found})
     rows = []
     for arm, seed in grid:
-        mine = sorted((r for r in found if (r["arm"], r["seed"]) == (arm, seed)),
-                      key=lambda r: (order.get(r["status"], 3), r["end"] or "", r["run_id"]))
+        mine = [r for r in found if (r["arm"], r["seed"]) == (arm, seed)]
         best = next(iter(sorted(mine, key=lambda r: (order.get(r["status"], 3), -(pd.Timestamp(r["start"]).value)))), None)
         rows.append({"arm": arm, "seed": seed, "status": best["status"] if best else "not started",
                      "run_id": best["run_id"] if best else "", "branch": best["branch"] if best else "",
-                     "train_min": best.get("train_minutes") if best else None})
-    return pd.DataFrame(rows, columns=["arm", "seed", "status", "run_id", "branch", "train_min"])
+                     "train_min": best.get("train_minutes") if best else None,
+                     "folder": Path(best["folder"]).parent.name if best else ""})
+    return pd.DataFrame(rows, columns=["arm", "seed", "status", "run_id", "branch", "train_min", "folder"])
+
+
+def status_label(run: dict) -> str:
+    """A run's status as reports show it: an unfinished run in the old runs/ folder is history, never live."""
+    if run.get("old_folder") and run["status"] != "done":
+        return f"old {runs.OLD_RUNS_FOLDER}/: {run['status']}"
+    return run["status"]
 
 
 def progress_line(table: pd.DataFrame) -> str:
     counts = table.status.value_counts()
-    return ", ".join(f"{int(counts.get(s, 0))} {s}" for s in ("done", "running", "failed", "not started"))
+    line = ", ".join(f"{int(counts.get(s, 0))} {s}" for s in ("done", "running", "failed", "not started"))
+    old = int(table.status.str.startswith("old ").sum()) if len(table) else 0
+    return line + (f", {old} unfinished in the old {runs.OLD_RUNS_FOLDER}/ folder (history, not running)" if old else "")
+
+
+def mixed_folders_line(used: list[dict]) -> str:
+    """A warning when the runs compared come from both runs_rounds/ and the old runs/ folder at different commits."""
+    old = [r for r in used if r.get("old_folder")]
+    new = [r for r in used if not r.get("old_folder")]
+    if not old or not new or {r["commit"] for r in old} <= {r["commit"] for r in new}:
+        return ""
+    return (f"WARNING: these numbers set runs from the old {runs.OLD_RUNS_FOLDER}/ folder "
+            f"({', '.join(r['run_id'] for r in old)}) against runs from {runs.runs_folder()}/ "
+            f"({', '.join(r['run_id'] for r in new)}), made by different code (different commits).")
 
 
 # =====================================================================================================
@@ -355,7 +379,7 @@ def all_runs_table(drive: Path, root: Path) -> pd.DataFrame:
     tables = {fp: i + 1 for i, fp in enumerate(dict.fromkeys(r["fingerprint"] for r in rows))}
     return pd.DataFrame([{"table": tables[r["fingerprint"]], "fingerprint": r["fingerprint"][:8], "dataset": r["dataset"],
                           "run_id": r["run_id"], "branch": r["branch"], "commit": r["commit7"], "kind": r["kind"],
-                          "status": r["status"], "folder": Path(r["folder"]).parent.name} for r in rows],
+                          "status": status_label(r), "folder": Path(r["folder"]).parent.name} for r in rows],
                         columns=["table", "fingerprint", "dataset", "run_id", "branch", "commit", "kind", "status", "folder"]) \
         .sort_values(["table", "run_id"], kind="stable").reset_index(drop=True)
 
@@ -369,7 +393,7 @@ def report(experiment: str, drive: Path, root: Path, show: list[tuple[str, str]]
     except PipelineError:
         baseline = used[0]["config"].get("baseline_arm") if used else None
     lines = [banner(used), f"experiment {experiment}: {len(prog)} runs: {progress_line(prog)}", prog.to_string(index=False)]
-    old_line = runs.old_folder_line(used + superseded)
+    old_line = "\n".join(x for x in (runs.old_folder_line(used + superseded), mixed_folders_line(used)) if x)
     if old_line:
         lines.insert(1, old_line)
     groups, tables, tests = by_fingerprint(used), {}, {}

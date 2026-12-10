@@ -42,7 +42,7 @@ Notebook 04 saves a score for every candidate and no metrics. This notebook turn
 
 Runs whose data has different **fingerprints** (another shortlist or split) are shown in separate tables and are never compared.
 
-**Where runs are read from.** New runs are in `CS224W/runs_rounds/`. Runs made before the rounds plan stay in `CS224W/runs/` and are still read (for example the dev6 baselines), but a `NOTE:` line under the banner names every run taken from there. The sheet ledger, `CS224W/runs_rounds/results.csv`, is rebuilt by notebook 04 after each run and by `python scripts/evaluate.py --ledger`.
+**Where runs are read from.** New runs are in `CS224W/runs_rounds/`. Runs made before the rounds plan stay in `CS224W/runs/` and are still read (for example the dev6 baselines), but a `NOTE:` line under the banner names every run taken from there, a `WARNING:` line says when old and new runs of different commits are set against each other, and an unfinished old run shows in the progress table as `old runs/: running` (history: nothing is running it). The sheet ledger, `CS224W/runs_rounds/results.csv`, is rebuilt by notebook 04 after each run and by `python scripts/evaluate.py --ledger`.
 """)
 
 code(r"""

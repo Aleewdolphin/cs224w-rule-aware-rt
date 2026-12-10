@@ -45,7 +45,7 @@ nbstripout --install --attributes .gitattributes   # one-time git setup: strips 
 **The steps are in `notes/pipeline.md`.** In short:
 
 1. **Build data** on a laptop: `python scripts/build_data.py --repo <repo>` runs notebook 01, `python scripts/build_data.py --rules <pool> --dataset <name>` runs notebook 03 and writes `datasets/<name>.yaml`, `python scripts/build_data.py --publish --dataset <name>` copies the builds to the shared Drive folder. Every build is named `<repo or pool>_<date>_<commit>` and is never overwritten.
-2. **Run an experiment** in Colab: write `experiments/<name>.yaml` on your branch, push, open notebook 04 from that branch, set `EXPERIMENT` and `BRANCH`, Run all. Each run writes `CS224W/runs_rounds/<run_id>/` on Drive (the old `CS224W/runs/` is read only) and prints the line to paste into the team sheet.
+2. **Run an experiment** in Colab: write `experiments/<name>.yaml` on your branch, push, open notebook 04 from that branch, set `EXPERIMENT` and `BRANCH`, Run all. Each run writes `CS224W/runs_rounds/<run_id>/` on Drive and prints the line to paste into the team sheet. A tab on older code (a pinned `COMMIT`, or a branch that has not taken main in) still writes to the old `CS224W/runs/`, and those runs never reach `runs_rounds/results.csv`. A push in the middle of a batch gives every run a new id, so Run all then retrains the whole experiment: do not push mid-batch.
 3. **Evaluate** with `notebooks/05_evaluate.ipynb` or `python scripts/evaluate.py --experiment <name>`. Branch runs show validation only.
 4. **Record** with `python scripts/evaluate.py --experiment <name> --write-master` and commit the new files in `results/master/`.
 
