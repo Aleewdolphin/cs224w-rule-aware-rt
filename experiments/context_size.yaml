@@ -1,0 +1,25 @@
+# Context size 2048 (E31, a new sheet row; close to E25 "sampler settings", which waits for its CPU count gate).
+# A rule link only reaches RT if both functions land in the sampled context, so a larger context may let the
+# chain links (E30) carry more. Same dataset and recipe as chain_rules (E30), but ctx 2048 instead of 1024.
+#   plain           plain RT at context 2048.
+#   chain_only      chain rules only, confidence >= 0.10, at context 2048.
+#   chain_shuffled  chain_only with each issue's shortlist relabeled: the control, at context 2048.
+# Caveat: plain at 2048 is the fair baseline for the two rules arms (baseline_arm: plain, used by evaluate.py's
+# paired test), not R0, which ran at context 1024. The sheet's `baseline: R0` compares each arm with R0 only for
+# the ledger; read "plain vs R0" as the effect of context size alone.
+# Memory: notebook 04 sets RT's micro-batch to tokens_per_gpu // ctx rows (2**17 tokens on an 80 GB GPU), so at
+# 2048 each micro-batch holds 64 rows instead of 128 and the batch stays 256 rows; tokens per micro-batch are
+# unchanged, so it should fit, but attention per row grows with ctx. Training takes about twice as long per step.
+# Runs are numbered arms first (in file order), then seeds; SHARD "i/n" runs run k when k % n == i.
+# SHARD "0/3" plain, "1/3" chain_only, "2/3" chain_shuffled. One seed each (seed 0).
+dataset: dev6_2link
+smoke: false
+model: {init: rt-j, train: true, ctx: 2048, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}, sheet_id: E31, round: R2, baseline: R0}
+    chain_only: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain]}, sheet_id: E31, round: R2, baseline: R0}
+    chain_shuffled: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain], rule_shuffle_seed: 0}, sheet_id: E31, round: R2, baseline: R0}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation
