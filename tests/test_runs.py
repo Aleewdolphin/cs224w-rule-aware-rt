@@ -321,6 +321,97 @@ def test_views_plain_drops_rule_tables_and_rules_filters_by_confidence(world):
         runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.001}, world["tmp"] / "x", world["drive"])
 
 
+# ---------------------------------------------------------------------------------------------------
+# rule_shuffle_seed: the shuffled-links control
+# ---------------------------------------------------------------------------------------------------
+
+def many_links() -> pd.DataFrame:
+    """Rule links with the export's columns and dtypes: 3 issues, 2 rules, several links per (issue, rule)."""
+    import numpy as np
+
+    rng, rows = np.random.default_rng(7), []
+    for issue in (0, 1, 2):
+        for rule, conf in ((0, 0.5), (1, 0.2)):
+            for _ in range(12):
+                f, g = rng.choice(np.arange(100, 110), 2, replace=False)
+                rows.append((issue, int(f), int(g), rule, conf, pd.Timestamp("2020-01-01") + pd.Timedelta(days=issue)))
+    df = pd.DataFrame(rows, columns=["issue_id", "function_id", "other_function_id", "rule_id", "confidence", "time"])
+    df = df.drop_duplicates(["issue_id", "function_id", "other_function_id", "rule_id"], ignore_index=True)  # as in the export
+    for col in ("issue_id", "function_id", "other_function_id", "rule_id"):
+        df[col] = df[col].astype("Int64")
+    return df
+
+
+def per_group(df: pd.DataFrame, col: str) -> dict:
+    return {k: sorted(v) for k, v in df.groupby(["issue_id", "rule_id"])[col].apply(list).items()}
+
+
+def test_shuffled_links_keep_every_count_and_column_and_break_only_the_pairing():
+    links = many_links()
+    out = runs.shuffle_rule_links(links, 0)
+    assert len(out) == len(links) and list(out.columns) == list(links.columns) and (out.dtypes == links.dtypes).all()
+    for col in ("issue_id", "function_id", "rule_id", "confidence", "time"):   # row by row, unchanged
+        pd.testing.assert_series_equal(out[col], links[col])
+    assert per_group(out, "function_id") == per_group(links, "function_id")
+    assert per_group(out, "other_function_id") == per_group(links, "other_function_id")
+    assert (out.other_function_id != links.other_function_id).mean() > 0.5, "the pairing must actually change"
+    pd.testing.assert_frame_equal(links, many_links())   # the input is not changed in place
+
+
+def test_shuffled_links_are_the_same_whatever_the_seed_run_or_row_order():
+    links = many_links()
+    one, two = runs.shuffle_rule_links(links, 0), runs.shuffle_rule_links(links, 0)
+    pd.testing.assert_frame_equal(one, two)
+    scrambled = links.sample(frac=1, random_state=3)
+    again = runs.shuffle_rule_links(scrambled, 0).loc[links.index]
+    pd.testing.assert_frame_equal(again, one)
+    assert not runs.shuffle_rule_links(links, 1).equals(one), "another seed, another shuffle"
+
+
+def test_shuffle_seed_in_a_view_changes_the_label_and_nothing_else_when_absent(world):
+    ds = runs.load_dataset("tiny", world["root"])
+    real = runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.01}, world["tmp"] / "real", world["drive"])
+    shuf = runs.assemble_dataset(ds, {"tables": "rules", "rule_min_conf": 0.01, "rule_shuffle_seed": 0},
+                                 world["tmp"] / "shuf", world["drive"])
+    assert real["view"] == "rules>=0.01" and shuf["view"] == "rules>=0.01+shuffle0"
+    assert real["counts"] == shuf["counts"]
+    # the tiny build has one link per (issue, rule): nothing to permute, so the tables are equal too
+    for name in ("rules.parquet", "rule_links.parquet"):
+        a = (world["tmp"] / "real" / "relbench" / "grepo-alpha" / "db" / name).read_bytes()
+        assert a == (world["tmp"] / "shuf" / "relbench" / "grepo-alpha" / "db" / name).read_bytes()
+    rules = pd.read_parquet(world["tmp"] / "build" / "pool-tiny_2026-01-01_ab12cd3" / "alpha" / "rules.parquet")
+    links = many_links()
+    for view in ({"tables": "rules", "rule_min_conf": 0.01}, {"tables": "rules", "rule_min_conf": 0.2}):
+        r0, l0 = runs.apply_view(rules, links, view, world["manifest"])
+        r1, l1 = runs.apply_view(rules, links, {**view, "rule_shuffle_seed": None}, world["manifest"])
+        pd.testing.assert_frame_equal(l0, l1)
+        pd.testing.assert_frame_equal(r0, r1)
+        _, l2 = runs.apply_view(rules, links, {**view, "rule_shuffle_seed": 0}, world["manifest"])
+        assert len(l2) == len(l0) and not l2.equals(l0)
+        assert per_group(l2, "other_function_id") == per_group(l0, "other_function_id")
+        assert runs.view_label(view) != runs.view_label({**view, "rule_shuffle_seed": 0})
+
+
+def test_shuffle_seed_is_refused_on_a_plain_view_and_when_not_a_whole_number(world):
+    grid = json.loads(json.dumps(world["exp"]["grid"]))
+    grid["arm"]["plain"]["view"]["rule_shuffle_seed"] = 0
+    with pytest.raises(PipelineError, match="arm plain: rule_shuffle_seed shuffles rule links, so it needs `tables: rules`"):
+        runs.load_experiment(write_experiment(world, "plain_shuffle", grid=grid), world["root"])
+    ds = runs.load_dataset("tiny", world["root"])
+    with pytest.raises(PipelineError, match="needs `tables: rules`"):
+        runs.assemble_dataset(ds, {"tables": "plain", "rule_shuffle_seed": 0}, world["tmp"] / "x", world["drive"])
+    for bad in (True, 0.5, -1, "0"):
+        grid = json.loads(json.dumps(world["exp"]["grid"]))
+        grid["arm"]["rules"]["view"]["rule_shuffle_seed"] = bad
+        with pytest.raises(PipelineError, match="whole number"):
+            runs.load_experiment(write_experiment(world, "bad_seed", grid=grid), world["root"])
+    grid = json.loads(json.dumps(world["exp"]["grid"]))
+    grid["arm"]["rules"]["view"]["rule_shuffle_seed"] = 3
+    exp = runs.load_experiment(write_experiment(world, "good_seed", grid=grid), world["root"])
+    assert exp["grid"]["arm"]["rules"]["view"]["rule_shuffle_seed"] == 3
+    assert runs.config_hash(runs.config_of(exp)) != runs.config_hash(runs.config_of(runs.load_experiment("exp", world["root"])))
+
+
 def test_a_changed_zip_on_drive_is_refused(world):
     ds = runs.load_dataset("tiny", world["root"])
     ds["exports"]["alpha"]["sha256"] = "0" * 64
@@ -531,6 +622,20 @@ def test_dev6_rules_names_its_sheet_rows_and_shard_0_of_2_is_plain_only():
     assert exp["grid"]["arm"]["rules"]["view"] == {"tables": "rules", "rule_min_conf": 0.05}
     first = [r for k, r in enumerate(runs.expand_grid(exp)) if k % 2 == runs.parse_shard("0/2")[0]]
     assert [(r["arm"], r["seed"]) for r in first] == [("plain", 0)]
+
+
+def test_e09_rule_controls_copies_dev6_rules_and_runs_shuffled_then_sparse():
+    root = Path(__file__).resolve().parents[1]
+    e09, dev6 = runs.load_experiment("e09_rule_controls", root), runs.load_experiment("dev6_rules", root)
+    for key in ("dataset", "smoke", "model"):
+        assert e09[key] == dev6[key], key
+    assert e09.get("baseline_arm") is None, "no arm here is the baseline: both compare with dev6_rules' plain run"
+    assert e09["resume_on_drive"] is True and e09["grid"]["seed"] == [0]
+    assert [(r["arm"], r["seed"], r["view"]) for r in runs.expand_grid(e09)] == [
+        ("shuffled", 0, {"tables": "rules", "rule_min_conf": 0.05, "rule_shuffle_seed": 0}),
+        ("sparse", 0, {"tables": "rules", "rule_min_conf": 0.11})]
+    base = "dev6_rules__plain__s0__e2bc658"
+    assert e09["sheet"] == {a: {"sheet_id": "E09", "round": "R2", "baseline": base} for a in ("shuffled", "sparse")}
 
 
 def test_the_old_folder_cannot_be_chosen_for_new_runs(monkeypatch):

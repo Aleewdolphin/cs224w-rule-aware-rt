@@ -328,7 +328,7 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
-VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes"}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed"}
 # Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
 #   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
@@ -392,7 +392,12 @@ def load_experiment(name: str, root: Path) -> dict:
         view = (cfg or {}).get("view") or {}
         if set(cfg or {}) - {"view", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
-                                "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...])")
+                                "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...], "
+                                "rule_shuffle_seed: 0)")
+        try:
+            check_shuffle_seed(view)
+        except PipelineError as err:
+            raise PipelineError(f"experiments/{name}.yaml, arm {arm}: {err}") from None
         if view["tables"] == "plain" and len(view) > 1:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings")
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
@@ -571,21 +576,77 @@ def dataset_builds(dataset: dict, drive: Path) -> tuple[dict[str, Path], Path | 
     return exports, rules, manifest
 
 
+def check_shuffle_seed(view: dict) -> None:
+    """`rule_shuffle_seed` must be a whole number >= 0, and only a rules view has rule links to shuffle."""
+    if view.get("rule_shuffle_seed") is None:
+        return
+    seed = view["rule_shuffle_seed"]
+    if view.get("tables") != "rules":
+        raise PipelineError(f"rule_shuffle_seed shuffles rule links, so it needs `tables: rules`, not "
+                            f"`tables: {view.get('tables')}`")
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise PipelineError(f"rule_shuffle_seed must be a whole number >= 0, not {seed!r}")
+
+
 def view_label(view: dict, manifest: dict | None = None) -> str:
-    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`."""
+    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`.
+
+    The label names the run's view in run.json and names notebook 04's preprocessing folder, so every setting
+    that changes the rule tables must show in it (a shuffled view must never reuse the real view's folder)."""
     if view["tables"] == "plain":
         return "plain"
     conf = view.get("rule_min_conf")
     if conf is None and manifest is not None:
         conf = manifest["chosen"]["min_std_confidence"]
     shapes = view.get("rule_shapes")
-    return f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
+    seed = view.get("rule_shuffle_seed")
+    return (f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
+            + (f"+shuffle{seed}" if seed is not None else ""))
+
+
+def shuffle_rule_links(links, seed: int):
+    """A control for the rule tables: the same links, but WHO is linked to WHOM is random.
+
+    Within each (issue_id, rule_id) group, `other_function_id` is permuted among that group's links. Every row keeps
+    its issue, rule, confidence, time and `function_id`, and its place in the table; each function keeps its number
+    of links per rule on both sides (as f and as g). Only the pairing is broken. A permutation may leave a link as it
+    was, or pair a function with itself; neither is prevented.
+
+    Deterministic and independent of the input's row order: each group's links are put in (function_id,
+    other_function_id) order before permuting, and each group draws from its own numpy Generator seeded with
+    (seed, issue_id, rule_id). (Two rows that are equal in every column could swap places with the input's order;
+    the export has no such rows, and the table would be the same anyway.)
+    """
+    import numpy as np
+    import pandas as pd
+
+    check_shuffle_seed({"tables": "rules", "rule_shuffle_seed": seed})
+    links = links.copy()
+    if len(links) < 2:
+        return links
+    issue, rule = links.issue_id.to_numpy("int64"), links.rule_id.to_numpy("int64")
+    f, g = links.function_id.to_numpy("int64"), links.other_function_id.to_numpy("int64")
+    if (issue < 0).any() or (rule < 0).any():
+        raise PipelineError("rule_links: issue_id and rule_id must be >= 0 to seed the shuffle")
+    order = np.lexsort((g, f, rule, issue))   # by issue, then rule, then f, then g
+    i_s, r_s, g_s = issue[order], rule[order], g[order]
+    starts = np.flatnonzero(np.r_[True, (i_s[1:] != i_s[:-1]) | (r_s[1:] != r_s[:-1])])
+    ends = np.r_[starts[1:], len(order)]
+    new_g = g.copy()
+    for a, b in zip(starts, ends):
+        if b - a > 1:
+            rng = np.random.default_rng([seed, int(i_s[a]), int(r_s[a])])
+            new_g[order[a:b]] = g_s[a:b][rng.permutation(b - a)]
+    links["other_function_id"] = pd.array(new_g, dtype=links.other_function_id.dtype)
+    return links
 
 
 def apply_view(rules, links, view: dict, manifest: dict):
     """The rule tables as one experiment arm sees them: rules at or above `rule_min_conf` (default: the threshold the
     rule build chose on validation), optionally only some shapes. Rule ids are renumbered 0..n-1 in the same order;
-    with a threshold alone that changes nothing, because rules are numbered from the highest confidence down."""
+    with a threshold alone that changes nothing, because rules are numbered from the highest confidence down.
+    `rule_shuffle_seed` (optional): after that filter, the links are shuffled within each (issue, rule) group
+    (shuffle_rule_links), a control that keeps every count and breaks only the pairing."""
     conf = view.get("rule_min_conf")
     conf = manifest["chosen"]["min_std_confidence"] if conf is None else conf
     if conf < manifest.get("min_confidence_written", 0):
@@ -603,6 +664,8 @@ def apply_view(rules, links, view: dict, manifest: dict):
     if list(new_id) != list(new_id.values()):
         links["rule_id"] = links.rule_id.map(new_id).astype("Int64")
         rules["rule_id"] = list(new_id.values())
+    if view.get("rule_shuffle_seed") is not None:
+        links = shuffle_rule_links(links, view["rule_shuffle_seed"])
     return rules, links
 
 
@@ -637,6 +700,7 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
     """
     import pandas as pd
 
+    check_shuffle_seed(view)
     exports, rule_folder, manifest = dataset_builds(dataset, drive)
     if view["tables"] == "rules" and rule_folder is None:
         raise PipelineError(f"dataset {dataset['name']} has no rule build, so it has no rules view")

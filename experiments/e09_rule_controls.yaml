@@ -1,0 +1,17 @@
+# E09 (team sheet, "Next experiments"): do the rule tables help because of WHICH functions they link?
+# Two controls for E28 (dev6_rules' rules arm, confidence >= 0.05), same recipe as dev6_rules:
+#   shuffled  the same 9 rules and the same number of links, but within each (issue, rule) the linked-to function
+#             (other_function_id) is permuted, so only who is linked to whom is broken (rule_shuffle_seed).
+#   sparse    the real links of the 4 rules with confidence >= 0.11 (calls and overrides, both directions;
+#             sameClass at 0.103 drops out), far fewer links per issue.
+# Both are compared with R0, dev6_rules' plain run, by its run id. No arm here is plain, so no baseline_arm.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    shuffled: {view: {tables: rules, rule_min_conf: 0.05, rule_shuffle_seed: 0}, sheet_id: E09, round: R2, baseline: dev6_rules__plain__s0__e2bc658}
+    sparse: {view: {tables: rules, rule_min_conf: 0.11}, sheet_id: E09, round: R2, baseline: dev6_rules__plain__s0__e2bc658}
+  seed: [0]
+resume_on_drive: true       # a Colab tab that closes resumes where it stopped (Run all again)
+outcome:                     # filled in after evaluation
