@@ -1,0 +1,15 @@
+# Seeds 1 and 2 of the two rule arms that ran with seed 0 elsewhere, so each can be averaged over 3 seeds:
+#   rules     E28: dev6_rules' rules arm (real rule tables, confidence >= 0.05). Seed 0 is dev6_rules__rules__s0__cee0cde.
+#   shuffled  E09: e09_rule_controls' shuffled arm (same links, each issue's shortlist relabeled, rule_shuffle_seed 0).
+#             Seed 0 is e09_rule_controls__shuffled__s0__c0e1ff7. Only the training seed changes here, not the shuffle.
+# Same recipe and dataset as dev6_rules. Compared with R0 seed by seed (R0's seeds 1 and 2 are the r0_seeds runs).
+# Grid order is rules s1, rules s2, shuffled s1, shuffled s2: SHARD "0/4" .. "3/4" gives one run per machine.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    rules: {view: {tables: rules, rule_min_conf: 0.05}, sheet_id: E28, round: R2, baseline: R0}
+    shuffled: {view: {tables: rules, rule_min_conf: 0.05, rule_shuffle_seed: 0}, sheet_id: E09, round: R2, baseline: R0}
+  seed: [1, 2]
+outcome:                     # filled in after evaluation
