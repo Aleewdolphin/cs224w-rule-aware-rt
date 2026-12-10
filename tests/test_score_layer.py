@@ -213,3 +213,102 @@ def test_issue_links_types_and_direct_container():
     assert not co.any()                                                # test functions get no links
     for a in links.values():
         assert (a == a.T).all() and not a.diagonal().any()
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# E29: `--links rules`. The default (`--links graph`) must stay E26, byte for byte.
+# ---------------------------------------------------------------------------------------------------------------
+
+# sha256 of main()'s output on the made-up data above (tmp path blanked), recorded with E26's code at 345afd9
+# before `--links` existed. Pins the default path: a change here means E26's output changed. (Recorded with this
+# repo's pinned numpy/pandas/scipy; a different library version could change the last printed digit.)
+E26_OUTPUT_SHA = {False: "97e92c26621ad07210d3ba0dfc90cb9e6dbc0a096afd0a521405baaf5b177d24",
+                  True: "f4dd74c8066f77db5b24691bfab2c1b787cb0795755d2dba09d6fe6d6d685aa8"}
+
+
+@pytest.mark.parametrize("test", [False, True])
+def test_default_output_is_e26_byte_for_byte(tmp_path, monkeypatch, capsys, test):
+    import hashlib
+
+    out, _ = run_main(tmp_path, monkeypatch, capsys, test=test)
+    assert hashlib.sha256(out.replace(str(tmp_path), "<tmp>").encode()).hexdigest() == E26_OUTPUT_SHA[test]
+
+
+def test_links_graph_flag_is_the_default(tmp_path, monkeypatch, capsys):
+    scores, tfidf = frames()
+    scores.to_parquet(tmp_path / "rt.parquet")
+    tfidf.to_parquet(tmp_path / "tf.parquet")
+    monkeypatch.setattr(S, "attach_links", lambda issues, dataset: random_links(issues))
+    monkeypatch.setattr(S, "attach_rule_links", lambda *a: pytest.fail("rule links read on the graph path"))
+    base = ["--scores", str(tmp_path / "rt.parquet"), "--tfidf", str(tmp_path / "tf.parquet")]
+    S.main(base)
+    a = capsys.readouterr().out
+    S.main(base + ["--links", "graph"])
+    assert capsys.readouterr().out == a
+
+
+def one_issue(n=5, rows=()):
+    i = S.Issue(repo="r", issue_id=1, split="val", tier="familiar", function_id=np.arange(n), rt=np.arange(n, dtype=float),
+                tfidf=np.zeros(n), label=np.zeros(n, bool), n_gold=1, tiebreak=np.arange(1, n + 1))
+    i.rule_rows = pd.DataFrame(list(rows), columns=["f", "g", "rule_id", "confidence"]).astype(
+        {"f": np.int64, "g": np.int64, "rule_id": np.int64, "confidence": float})
+    return i
+
+
+def test_rule_matrix_direction_weights_and_threshold():
+    i = one_issue(rows=[(0, 1, 0, 0.5), (0, 1, 1, 0.2), (0, 2, 1, 0.2), (3, 4, 2, 0.06), (4, 4, 0, 0.5)])
+    W = S.rule_matrix(i, 0.05)
+    assert W[0, 1] == pytest.approx(0.7) and W[0, 2] == pytest.approx(0.2) and W[3, 4] == pytest.approx(0.06)
+    assert W[1, 0] == 0 and W[4, 4] == 0 and W.sum() == pytest.approx(0.96)     # f is the row; no self-link
+    assert S.rule_matrix(i, 0.11).sum() == pytest.approx(0.9)                       # the 0.06 rule is dropped
+    # f receives the confidence-weighted mean of its linked candidates' RT scores
+    assert S.neighbour_mean(W, i.rt)[0] == pytest.approx((0.7 * 1 + 0.2 * 2) / 0.9)
+
+
+def test_rule_shuffle_permutes_targets_within_each_rule():
+    rng = np.random.default_rng(0)
+    rows = [(int(f), int(g), int(r), c) for f, g, r, c in zip(rng.integers(0, 30, 200), rng.integers(0, 30, 200),
+                                                              rng.integers(0, 3, 200), [0.1] * 200) if f != g]
+    i = one_issue(n=30, rows=rows)
+    a = S.rule_matrix(i, 0.05, np.random.default_rng(1))
+    b = S.rule_matrix(i, 0.05, np.random.default_rng(1))
+    assert (a == b).all(), "fixed by the seed"
+    assert (a != S.rule_matrix(i, 0.05)).any(), "the shuffle should move some links"
+    # each candidate keeps its outgoing weight per rule, less the self-links the shuffle makes (which are dropped)
+    r = i.rule_rows
+    for rid in range(3):
+        sub = one_issue(n=30, rows=r[r.rule_id == rid].itertuples(index=False))
+        g = np.random.default_rng(5)
+        shuf = S.rule_matrix(sub, 0.05, g)
+        plain = S.rule_matrix(sub, 0.05)
+        assert (shuf.sum(1) <= plain.sum(1) + 1e-12).all()
+        assert shuf.sum() <= plain.sum() + 1e-12
+
+
+def test_rule_mode_is_validation_only(tmp_path, monkeypatch, capsys):
+    scores, tfidf = frames()
+    scores.to_parquet(tmp_path / "rt.parquet")
+    tfidf.to_parquet(tmp_path / "tf.parquet")
+    seen = []
+
+    def fake_attach(issues, dataset, min_conf):
+        seen.extend(i.split for i in issues)
+        rng = np.random.default_rng(0)
+        for i in issues:
+            n = len(i.rt)
+            f, g = rng.integers(0, n, 60), rng.integers(0, n, 60)
+            rid = rng.integers(0, 3, 60)
+            i.rule_rows = pd.DataFrame({"f": f, "g": g, "rule_id": rid, "confidence": np.array([0.3, 0.1, 0.06])[rid]})
+        return pd.DataFrame({"rule_id": [0, 1, 2], "template": ["calls", "sameClass", "sameFile"],
+                             "std_confidence": [0.3, 0.1, 0.06]})
+
+    monkeypatch.setattr(S, "attach_rule_links", fake_attach)
+    base = ["--scores", str(tmp_path / "rt.parquet"), "--tfidf", str(tmp_path / "tf.parquet"), "--links", "rules",
+            "--shuffles", "3"]
+    S.main(base)
+    out = capsys.readouterr().out
+    assert set(seen) == {"val"}
+    assert "rules>=0.05 - plain" in out and "rules>=0.11 - plain" in out and "shuffled (mean of 3)" in out
+    assert "Win rule for rules>=0.05" in out and "on test" not in out
+    with pytest.raises(SystemExit, match="validation gate only"):
+        S.main(base + ["--test"])

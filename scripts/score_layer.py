@@ -25,6 +25,18 @@ Links come from the dataset's exports (datasets/<name>.yaml, zips on $CS224W_DRI
 built with notebook 03's own code (scripts/build_03_amie.py: load_repo, build_events, TimeGraph), so they are the
 same lineage-level, time-dated facts the AMIE rule links use. Recall is rule_aware_rt.evaluation.issue_recalls and the
 paired interval is rule_aware_rt.metrics.paired_comparison, the same code scripts/evaluate.py uses.
+
+E29 (`--links rules`, validation only): the same layer, but the links are the dataset's mined rule links
+(`rule_links.parquet` of its rule build), each weighted by its rule's confidence, and the neighbour term is the
+confidence-weighted mean. A row (f, g, rule) says "if g is changed, f probably is too", so f receives g's score.
+
+    final score = RT score + w * sum_g c(f, g) * RT(g) / sum_g c(f, g),   c(f, g) = summed confidence of the rules linking f to g
+
+Arms: plain; the rule layer at each `--min-conf`; and, at the lowest threshold, `--shuffles` controls in which
+`other_function_id` is permuted within each (issue, rule) group (self-links that this makes are dropped).
+The default (`--links graph`) is E26, unchanged.
+
+    python scripts/score_layer.py --scores ... --tfidf ... --links rules [--min-conf 0.05,0.11] [--shuffles 20]
 """
 
 from __future__ import annotations
@@ -76,6 +88,9 @@ class Issue:
     # link type -> symmetric bool matrix over the shortlist (diagonal False). Kept separate per type so that E27
     # (one weight per link type) only has to change `combine` and `choose_w`.
     links: dict[str, np.ndarray] = field(default_factory=dict)
+    # E29 only (`--links rules`): the issue's rule links as positions in this shortlist, a DataFrame with columns
+    # f, g, rule_id, confidence. None for E26.
+    rule_rows: pd.DataFrame | None = None
 
     @property
     def key(self) -> tuple[str, int]:
@@ -198,6 +213,75 @@ def attach_links(issues: list[Issue], dataset: str) -> None:
             if short != set(it.function_id.tolist()):
                 raise SystemExit(f"STOPPED: {repo} issue {it.issue_id}: the scored candidates are not the export's shortlist")
             it.links = issue_links(tg, R, fn, it.function_id, when[it.issue_id])
+
+
+# =====================================================================================================
+# E29: links from the mined rules (the dataset's rule build), read as RT reads them (runs.apply_view)
+# =====================================================================================================
+
+def attach_rule_links(issues: list[Issue], dataset: str, min_conf: float) -> dict:
+    """Fill `rule_rows` of every issue from the dataset's rule build (zip and manifest checked as the pipeline does),
+    keeping rules with confidence >= min_conf. Returns the rule table (rule_id, template, std_confidence)."""
+    import json
+
+    ds = runs.load_dataset(dataset, ROOT)
+    if not ds.get("rules"):
+        raise SystemExit(f"STOPPED: dataset {dataset} has no rule build")
+    folder = runs.fetch_build(runs.rule_zip(runs.drive_root(), ds["rules"]), ds.get("rules_sha256"))
+    manifest = json.loads((folder / "manifest.json").read_text())
+    runs.check_dataset(ds, manifest)
+    view = {"tables": "rules", "rule_min_conf": min_conf}
+    table = None
+    for repo in sorted({i.repo for i in issues}):
+        rules, links = runs.apply_view(pd.read_parquet(folder / repo / "rules.parquet"),
+                                       pd.read_parquet(folder / repo / "rule_links.parquet"), view, manifest)
+        table = rules[["rule_id", "template", "std_confidence"]] if table is None else table
+        if not table.equals(rules[["rule_id", "template", "std_confidence"]]):
+            raise SystemExit(f"STOPPED: {repo} has a different rule table from the other repositories")
+        mine = [i for i in issues if i.repo == repo]
+        links = links[links.issue_id.isin([i.issue_id for i in mine])]
+        by_issue = dict(tuple(links.groupby(links.issue_id.astype(int))))
+        for it in mine:
+            L = by_issue.get(it.issue_id, links.iloc[:0])
+            pos = pd.Series(np.arange(len(it.function_id)), index=it.function_id)
+            f, g = pos.reindex(L.function_id.astype(np.int64)).values, pos.reindex(L.other_function_id.astype(np.int64)).values
+            if np.isnan(f).any() or np.isnan(g).any():
+                raise SystemExit(f"STOPPED: {repo} issue {it.issue_id}: a rule link joins a function that is not a scored candidate")
+            it.rule_rows = pd.DataFrame({"f": f.astype(np.int64), "g": g.astype(np.int64),
+                                         "rule_id": L.rule_id.astype(np.int64).values, "confidence": L.confidence.values})
+    return table
+
+
+def rule_matrix(issue: Issue, min_conf: float, rng: np.random.Generator | None = None) -> np.ndarray:
+    """c(f, g): the summed confidence of the rules (confidence >= min_conf) linking f to g, f the row. With `rng`, the
+    control: g is permuted within each rule's rows of this issue first. Self-links are dropped."""
+    n = len(issue.rt)
+    r = issue.rule_rows[issue.rule_rows.confidence >= min_conf]
+    f, g = r.f.to_numpy(), r.g.to_numpy().copy()
+    if rng is not None:
+        for rid in np.unique(r.rule_id.to_numpy()):          # sorted, so the draws do not depend on row order
+            m = np.flatnonzero(r.rule_id.to_numpy() == rid)
+            g[m] = g[m[rng.permutation(len(m))]]
+    keep = f != g
+    W = np.zeros((n, n))
+    np.add.at(W, (f[keep], g[keep]), r.confidence.to_numpy()[keep])
+    return W
+
+
+def rule_arm_name(conf: float) -> str:
+    return f"rules>={conf:g}"
+
+
+def rule_arm_neighbours(issues: list[Issue], confs, shuffles: int, seed: int = REWIRE_SEED) -> dict[str, dict]:
+    """{arm: {issue key: neighbour term}}: plain, the rule layer at each threshold, and `shuffles` permuted controls
+    at the lowest threshold (shuffle k uses seed + k, per issue, independent of issue order)."""
+    out = {"plain": {i.key: np.zeros(len(i.rt)) for i in issues}}
+    for c in confs:
+        out[rule_arm_name(c)] = {i.key: neighbour_mean(rule_matrix(i, c), i.rt) for i in issues}
+    for k in range(shuffles):
+        out[f"shuffled#{k}"] = {i.key: neighbour_mean(rule_matrix(i, min(confs), issue_rng(seed + k, i)), i.rt)
+                                for i in issues}
+    return out
 
 
 # =====================================================================================================
@@ -376,7 +460,96 @@ def link_summary(issues: list[Issue]) -> str:
     return "Links inside the shortlists (" + f"{len(issues)} issues, {sum(len(i.rt) for i in issues)} candidates):\n" + "\n".join(rows)
 
 
+def rule_link_summary(issues: list[Issue], table: pd.DataFrame, confs) -> str:
+    rows = [f"Rule links inside the shortlists ({len(issues)} issues, {sum(len(i.rt) for i in issues)} candidates):"]
+    for c in confs:
+        deg = np.concatenate([(rule_matrix(i, c) > 0).sum(1) for i in issues])
+        n = sum(int((i.rule_rows.confidence >= c).sum()) for i in issues)
+        rows.append(f"  conf >= {c:<5g} {int((table.std_confidence >= c).sum()):2d} rules, {n} links (f, g, rule); "
+                    f"linked candidates per candidate {deg.mean():6.2f}   candidates with none {np.mean(deg == 0):.1%}")
+    return "\n".join(rows)
+
+
+def report_rules(recalls: dict, weights: dict, confs, shuffles: int) -> str:
+    """E29's report: the rule layer at each threshold against plain RT and against the shuffled controls."""
+    lines = []
+    n = len(recalls["plain"])
+    shuf = [a for a in recalls if a.startswith("shuffled#")]
+    main_arms = ["plain"] + [rule_arm_name(c) for c in confs]
+    lines.append(f"\nRecall@1/5/10 on validation (w cross-fitted: each half scored with the w fitted on the other), "
+                 f"mean over {n} issues (micro):")
+    tab = pd.DataFrame({arm: recalls[arm][["R@1", "R@5", "R@10"]].mean() for arm in main_arms}).T
+    if shuf:
+        means = pd.DataFrame({a: recalls[a][["R@1", "R@5", "R@10"]].mean() for a in shuf}).T
+        tab.loc[f"shuffled (mean of {len(shuf)})"] = means.mean()
+        tab.loc[f"shuffled (min of {len(shuf)})"] = means.min()
+        tab.loc[f"shuffled (max of {len(shuf)})"] = means.max()
+    lines.append(tab.round(4).to_string())
+
+    lines.append("\nFitted w per arm:")
+    for arm in main_arms[1:]:
+        w = weights[arm]
+        flip = "  SIGN FLIP between halves" if w["A"] * w["B"] < 0 else ""
+        lines.append(f"  {arm:12s} fitted on half A: {w['A']:+.2f}   fitted on half B: {w['B']:+.2f}{flip}")
+    if shuf:
+        ws = np.array([[weights[a]["A"], weights[a]["B"]] for a in shuf])
+        lines.append(f"  shuffled     half A w from {ws[:, 0].min():+.2f} to {ws[:, 0].max():+.2f}, half B w from "
+                     f"{ws[:, 1].min():+.2f} to {ws[:, 1].max():+.2f}; sign flips in {int((ws[:, 0] * ws[:, 1] < 0).sum())} of {len(shuf)}")
+
+    lines.append("\nPaired per-issue difference in Recall@10 (rule_aware_rt.metrics.paired_comparison: "
+                 "bootstrap over issues, 10,000 resamples, seed 0):")
+    key = recalls["plain"][["repo", "issue_id"]].values
+    for arm in recalls.values():
+        assert (arm[["repo", "issue_id"]].values == key).all()
+    r10 = {a: recalls[a]["R@10"].values for a in recalls}
+    if shuf:
+        r10["shuffled (per-issue mean)"] = np.mean([r10[a] for a in shuf], axis=0)
+    pairs = [(a, "plain") for a in main_arms[1:]]
+    if shuf:
+        pairs.append((rule_arm_name(min(confs)), "shuffled (per-issue mean)"))
+    res = {}
+    for a, b in pairs:
+        res[(a, b)] = c = paired_comparison(r10[a], r10[b])
+        lines.append(f"  {a} - {b}: {c['mean_diff']:+.4f}  95% interval [{c['ci_low']:+.4f}, {c['ci_high']:+.4f}]  "
+                     f"wins/ties/losses {c['wins']}/{c['ties']}/{c['losses']}  Wilcoxon p {c['wilcoxon_p']:.3f}  n {c['n']}")
+    if shuf:
+        b = rule_arm_name(min(confs))
+        d = np.array([r10[b].mean() - r10[a].mean() for a in shuf])
+        lines.append(f"  {b} minus each shuffle: from {d.min():+.4f} to {d.max():+.4f}; the rule layer is above "
+                     f"{int((d > 0).sum())} of {len(shuf)} shuffles")
+
+    lines.append("\nRecall@10 per repository:")
+    by = pd.DataFrame({arm: recalls[arm].groupby("repo")["R@10"].mean() for arm in main_arms})
+    by.insert(0, "issues", recalls["plain"].groupby("repo").size())
+    lines.append(by.round(4).to_string())
+
+    for arm in main_arms[1:]:
+        c = res[(arm, "plain")]
+        met = c["mean_diff"] >= WIN_GAIN and c["ci_low"] > 0
+        lines.append(f"Win rule for {arm} (gain >= {WIN_GAIN} and paired 95% interval above 0): {'MET' if met else 'not met'} "
+                     f"(gain {c['mean_diff']:+.4f}, interval [{c['ci_low']:+.4f}, {c['ci_high']:+.4f}]).")
+    lines.append(f"With {n} issues, gains smaller than about 0.05 cannot be told apart from noise.")
+    return "\n".join(lines)
+
+
 sha = fit.sha
+
+
+def main_rules(args) -> None:
+    """E29: the layer on rule links, validation only."""
+    if args.test:
+        raise SystemExit("STOPPED: --links rules is a validation gate only; it has no test read")
+    confs = sorted({float(c) for c in args.min_conf.split(",")})
+    scores = pd.read_parquet(args.scores)
+    tfidf = pd.read_parquet(args.tfidf)
+    scores = scores[(scores.tier == "familiar") & (scores.split == "val")]   # test rows dropped here
+    print(f"RT scores {args.scores} (sha256 {sha(args.scores)}...)\nTF-IDF scores {args.tfidf} (sha256 {sha(args.tfidf)}...)")
+    val = issues_from_frames(scores, tfidf)
+    table = attach_rule_links(val, args.dataset, min(confs))
+    print("Rules (confidence >= {:g}):\n".format(min(confs)) + table.to_string(index=False))
+    print(rule_link_summary(val, table, confs))
+    recalls, weights = score_arms(val, rule_arm_neighbours(val, confs, args.shuffles))
+    print(report_rules(recalls, weights, confs, args.shuffles))
 
 
 def main(argv=None) -> None:
@@ -386,7 +559,13 @@ def main(argv=None) -> None:
     p.add_argument("--dataset", default="dev6", help="datasets/<name>.yaml naming the exports the links come from")
     p.add_argument("--test", action="store_true",
                    help="ONE-TIME TEST READ: fit w on all validation issues, then score test once. Not for the gate.")
+    p.add_argument("--links", choices=("graph", "rules"), default="graph",
+                   help="graph: E26's raw graph links (default). rules: E29, the rule build's rule links (validation only)")
+    p.add_argument("--min-conf", default="0.05,0.11", help="rules only: confidence thresholds, one layer arm each")
+    p.add_argument("--shuffles", type=int, default=20, help="rules only: permuted-link controls at the lowest threshold")
     args = p.parse_args(argv)
+    if args.links == "rules":
+        return main_rules(args)
 
     scores = pd.read_parquet(args.scores)
     tfidf = pd.read_parquet(args.tfidf)
