@@ -10,4 +10,5 @@ grid:
     plain: {view: {tables: plain}}
   seed: [0]
 baseline_arm: plain
+resume_on_drive: true       # a Colab tab that closes resumes where it stopped (Run all again)
 outcome:                     # filled in after evaluation
