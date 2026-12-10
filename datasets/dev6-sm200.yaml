@@ -1,0 +1,34 @@
+# Written by: python scripts/build_data.py --no-rules --dataset dev6-sm200 --repos attrs,dynaconf,flask,jupyter-ai,poetry,twine --shortlist smoothing-200
+# Which export of each repository, and which rule build. Never edit this file once a run has used it:
+# copy it to a new name instead (notes/pipeline.md).
+exports:
+  attrs:
+    id: attrs_2026-12-10-smoothing-200_7c94ec3
+    tier: familiar
+    fingerprint: e2365898f2682997e46cbf5a39706755dee38cb212f018ef7a04e2b5e1227b44
+    sha256: 5038e2c329f67a7c0498f74ce60c89741418fe601c9b184d76b87262a3f0b2e4
+  dynaconf:
+    id: dynaconf_2026-12-10-smoothing-200_7c94ec3
+    tier: familiar
+    fingerprint: f0157294c8b0ae3c5e862305eaa2855a03d980d9b0ca5dca3331551ff52ea114
+    sha256: 6bc79e65a62632812efe510cd78c8fd0b79f552a3c5ad8ee77a9b7fcebf4e115
+  flask:
+    id: flask_2026-12-10-smoothing-200_7c94ec3
+    tier: familiar
+    fingerprint: a3ef41e69245159abafdfb4781c5e90bee09b4be536b90357d83e23a0df207d9
+    sha256: 305221aff4db1bc57b9762ed20b5fa88e900a65fb8267c391ba4de900e6888af
+  jupyter-ai:
+    id: jupyter-ai_2026-12-10-smoothing-200_7c94ec3
+    tier: familiar
+    fingerprint: 816d772930b75ed2e9fa67bfe56d557f7e38ff20129c3fccc062c48c7b961b6a
+    sha256: d24da0b72d49aa7dc195de2c0139aa3230e3cf95d126b619152aadf642269a92
+  poetry:
+    id: poetry_2026-12-10-smoothing-200_7c94ec3
+    tier: familiar
+    fingerprint: 8328bdad08030c108f6642106e6fc2b97a03cd63fd54b469ab9dbb2f79c814be
+    sha256: daefd788a41cd83d0503ffcf4c61a6559e13d7588bc605403873fed23624c6db
+  twine:
+    id: twine_2026-12-10-smoothing-200_7c94ec3
+    tier: familiar
+    fingerprint: eaaba96c185d1b6228ff0796aed23f2b91567414f7d88349baa621e25c3a1735
+    sha256: ae533f77c3edf83addd988e266239ed80325a3294462472e0f2b9494d177b18b
