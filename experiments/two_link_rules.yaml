@@ -1,0 +1,18 @@
+# Two-link rules (E30). dev6_2link's rule build exports the maxad-4 rules (one link, chain, parallel) at
+# confidence >= 0.10, so only the view changes between arms. One seed each (seed 0), against R0.
+#   twolink           chain and parallel rules only, confidence >= 0.10 (22 rules).
+#   allshapes         one-link plus two-link rules, confidence >= 0.10 (27 rules).
+#   twolink_shuffled  twolink with each issue's shortlist relabeled: the control for twolink.
+#   twolink_hi        chain and parallel rules only, confidence >= 0.20.
+# SHARD "0/4" ... "3/4" gives one run per machine, in the order above.
+dataset: dev6_2link
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    twolink: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain, parallel]}, sheet_id: E30, round: R2, baseline: R0}
+    allshapes: {view: {tables: rules, rule_min_conf: 0.10}, sheet_id: E30, round: R2, baseline: R0}
+    twolink_shuffled: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain, parallel], rule_shuffle_seed: 0}, sheet_id: E30, round: R2, baseline: R0}
+    twolink_hi: {view: {tables: rules, rule_min_conf: 0.20, rule_shapes: [chain, parallel]}, sheet_id: E30, round: R2, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation
