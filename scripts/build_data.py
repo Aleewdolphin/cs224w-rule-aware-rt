@@ -10,6 +10,8 @@
     python scripts/build_data.py --all-missing --shortlist smoothing-300                      # exports with another
     python scripts/build_data.py --rules pool-dev6 --dataset dev6-sm300 --shortlist smoothing-300  # shortlist, and
                                                                    #     their dataset (exports and rules both renamed)
+    python scripts/build_data.py --no-rules --dataset dev6-sm300 --repos attrs,flask --shortlist smoothing-300
+                                                                   # a dataset of exports only (plain view), no AMIE
 
 This script does not reimplement the notebooks. It executes them with nbconvert, one process per repository, and
 does the bookkeeping around them: names (`<repo>_<date>_<commit>`), fingerprint, sha256, zip, dataset file.
@@ -310,9 +312,25 @@ def build_rules(pool: str, dataset: str, repos: list[str] | None, exports_from: 
                       for r, e in exports.items()},
           "rules": rule_id, "rules_sha256": runs.sha256_file(zip_path)}
     runs.check_dataset({**ds, "name": dataset}, manifest)
-    path = ROOT / "datasets" / f"{dataset}.yaml"
     flag = f" --shortlist {shortlist}" if shortlist else ""
-    text = (f"# Written by: python scripts/build_data.py --rules {pool} --dataset {dataset}{flag}\n"
+    write_dataset(dataset, ds, f"--rules {pool} --dataset {dataset}{flag}", f"{len(repos)} exports + {rule_id}")
+
+
+def build_plain_dataset(dataset: str, repos: list[str], exports_from: str | None, unseen: list[str], git: dict,
+                        shortlist: str | None = None) -> None:
+    """A dataset of exports only, without mining rules: it has the plain view and no rules view."""
+    base = runs.load_dataset(exports_from, ROOT) if exports_from else None
+    exports = {r: resolve_export(r, git, base, shortlist) for r in repos}
+    ds = {"exports": {r: {"id": e["id"], "tier": "unseen" if r in unseen else "familiar", "fingerprint": e["fingerprint"],
+                          "sha256": e["sha256"]} for r, e in exports.items()}}
+    flag = f" --shortlist {shortlist}" if shortlist else ""
+    write_dataset(dataset, ds, f"--no-rules --dataset {dataset} --repos {','.join(repos)}{flag}",
+                  f"{len(repos)} exports, no rule build")
+
+
+def write_dataset(dataset: str, ds: dict, command: str, summary: str) -> None:
+    path = ROOT / "datasets" / f"{dataset}.yaml"
+    text = (f"# Written by: python scripts/build_data.py {command}\n"
             "# Which export of each repository, and which rule build. Never edit this file once a run has used it:\n"
             "# copy it to a new name instead (notes/pipeline.md).\n" + yaml.safe_dump(ds, sort_keys=False))
     if path.exists() and yaml.safe_load(path.read_text()) != ds:
@@ -320,7 +338,7 @@ def build_rules(pool: str, dataset: str, repos: list[str] | None, exports_from: 
                             "edited: choose a new --dataset name.")
     path.parent.mkdir(exist_ok=True)
     path.write_text(text)
-    print(f"wrote datasets/{dataset}.yaml: {len(repos)} exports + {rule_id}. Commit it, then: "
+    print(f"wrote datasets/{dataset}.yaml: {summary}. Commit it, then: "
           f"python scripts/build_data.py --publish --dataset {dataset}")
 
 
@@ -351,16 +369,18 @@ def publish(dataset: str) -> None:
     for folder in runs.DRIVE_FOLDERS:
         (drive / folder).mkdir(parents=True, exist_ok=True)
     ds = runs.load_dataset(dataset, ROOT)
-    ids = [e["id"] for e in ds["exports"].values()] + [ds["rules"]]
+    ids = [e["id"] for e in ds["exports"].values()] + ([ds["rules"]] if ds.get("rules") else [])
     if any(i.endswith("-dirty") for i in ids):
         raise PipelineError("this dataset names a build made from uncommitted changes (-dirty). Commit, rebuild, "
                             "then publish: a build on Drive must be traceable to a commit.")
     for repo, e in ds["exports"].items():
         publish_one(runs.export_zip(drive, repo, e["id"]), work_dir() / "repos" / repo / f"{e['id']}.zip",
                     e.get("sha256"), f"fingerprint {e['fingerprint'][:12]}…")
-    publish_one(runs.rule_zip(drive, ds["rules"]), work_dir() / "rules" / f"{ds['rules']}.zip", ds.get("rules_sha256"),
-                "rule build")
-    print(f"published dataset {dataset}: {len(ds['exports'])} exports + 1 rule build; nothing overwritten")
+    if ds.get("rules"):
+        publish_one(runs.rule_zip(drive, ds["rules"]), work_dir() / "rules" / f"{ds['rules']}.zip",
+                    ds.get("rules_sha256"), "rule build")
+    print(f"published dataset {dataset}: {len(ds['exports'])} exports"
+          f"{' + 1 rule build' if ds.get('rules') else ', no rule build'}; nothing overwritten")
 
 
 def save_baselines(dataset: str, git: dict) -> None:
@@ -448,6 +468,8 @@ def main() -> None:
     p.add_argument("--publish", action="store_true", help="copy the dataset's builds to Drive and save its baselines as runs")
     p.add_argument("--baselines", action="store_true", help="only save the dataset's baselines as runs on Drive")
     p.add_argument("--legacy-zip", action="store_true", help="write the dataset as the old plain and rules zips")
+    p.add_argument("--no-rules", action="store_true",
+                   help="with --dataset and --repos: write a dataset of exports only, without mining rules (plain view only)")
     p.add_argument("--shortlist", metavar="SPEC",
                    help="with --repo, --all-missing, --rules: another shortlist than the proposal's, smoothing-<N> "
                         "(top N by graph smoothing) or tfidf-<N> (top N by TF-IDF)")
@@ -473,6 +495,12 @@ def main() -> None:
                 raise PipelineError("--rules needs --dataset <name>: the dataset file to write")
             build_rules(args.rules, args.dataset, [r for r in (args.repos or "").split(",") if r] or None,
                         args.exports_from, [r for r in args.unseen.split(",") if r], git, args.shortlist)
+        if args.no_rules:
+            did = True
+            if args.rules or not args.dataset or not args.repos:
+                raise PipelineError("--no-rules needs --dataset <name> and --repos a,b,c, and no --rules")
+            build_plain_dataset(args.dataset, [r for r in args.repos.split(",") if r], args.exports_from,
+                                [r for r in args.unseen.split(",") if r], git, args.shortlist)
         for flag, name in ((args.publish, "--publish"), (args.baselines, "--baselines"), (args.legacy_zip, "--legacy-zip")):
             if flag and not args.dataset:
                 raise PipelineError(f"{name} needs --dataset <name>")
