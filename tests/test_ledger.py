@@ -105,7 +105,7 @@ def test_the_ledger_is_rebuilt_from_scratch_not_appended(drive):
 # baseline matching
 # ---------------------------------------------------------------------------------------------------
 
-def test_a_sheet_id_baseline_prefers_same_commit_then_same_data_then_same_seed_then_latest(tmp_path):
+def test_a_sheet_id_baseline_prefers_same_data_then_same_seed_then_same_commit_then_latest(tmp_path):
     d = tmp_path / "drive"
     make_run(d, "r0other__plain__s0__abc1234", fingerprint="fp2", end="2026-12-10T01:00:00", sheet_id="R0")  # same commit
     make_run(d, "r0b__plain__s0__ddd4444", end="2026-12-10T02:00:00", sheet_id="R0")
@@ -114,16 +114,68 @@ def test_a_sheet_id_baseline_prefers_same_commit_then_same_data_then_same_seed_t
     make_run(d, "r0stub__plain__s0__abc1234", stub=True, end="2026-12-10T09:00:00", sheet_id="R0")      # never a baseline
     make_run(d, "e28__rules__s0__abc1234", gold_first=True, sheet_id="E28", baseline="R0")
     row = rows(d).loc["e28__rules__s0__abc1234"]
-    assert row.baseline_run_id == "r0other__plain__s0__abc1234"
-    assert row.baseline_match == f"sheet ID R0, chosen from 4 finished runs; same commit; {ledger.DIFFERENT_DATA}"
-    assert row.delta_val_r10_unpaired == 1.0, "a baseline on other data still gets a delta, labelled unpaired"
-    block = ledger.paste_block(row.to_dict(), rows(d))
-    assert "NOTE: the baseline was scored on other data" in block and "of baseline R0: r0other__plain__s0__abc1234" in block
-
-    make_run(d, "e29__rules__s0__0000000", gold_first=True, sheet_id="E29", baseline="R0")   # no R0 at this commit
-    assert rows(d).loc["e29__rules__s0__0000000"].baseline_run_id == "r0d__plain__s0__fff6666", "same data, same seed"
+    assert row.baseline_run_id == "r0d__plain__s0__fff6666", "same data and seed beat the R0 run that shares the commit"
+    assert row.baseline_match == "sheet ID R0, chosen from 4 finished runs; other commit; same data"
     make_run(d, "e30__rules__s1__0000000", gold_first=True, sheet_id="E30", baseline="R0")
     assert rows(d).loc["e30__rules__s1__0000000"].baseline_run_id == "r0c__plain__s1__eee5555"
+    make_run(d, "e31__rules__s2__0000000", gold_first=True, sheet_id="E31", baseline="R0")   # no R0 run has seed 2: the latest on this data
+    assert "baseline seed 1, this run seed 2" in rows(d).loc["e31__rules__s2__0000000"].baseline_match
+
+    make_run(d, "e08__plain__s0__abc1234", gold_first=True, fingerprint="fp9", sheet_id="E08", baseline="R0")  # new shortlist
+    row = rows(d).loc["e08__plain__s0__abc1234"]
+    assert row.baseline_run_id == "r0other__plain__s0__abc1234", "no R0 on this data: same seed, then same commit"
+    assert row.delta_val_r10_unpaired == 1.0, "a baseline on other data still gets a delta, labelled unpaired"
+    assert ledger.DIFFERENT_DATA in row.baseline_match
+    block = ledger.paste_block(row.to_dict(), rows(d))
+    assert "NOTE: the baseline was scored on other data" in block and "of baseline R0: " in block
+
+
+def test_a_seed_is_compared_with_the_same_seed_of_the_baseline_even_when_another_shares_its_commit(tmp_path):
+    """Round 1 as it happened: R0 seed 0 from main, seeds 1 and 2 of R0 and of the new shortlist from a later commit."""
+    d = tmp_path / "drive"
+    make_run(d, "dev6_rules__plain__s0__e2bc658", gold_first=False, sheet_id="R0", round="R0")
+    make_run(d, "r0_seeds__plain__s1__b8d0d7c", gold_first=True, sheet_id="R0", round="R0")
+    make_run(d, "r0_seeds__plain__s2__b8d0d7c", gold_first=False, sheet_id="R0", round="R0")
+    make_run(d, "e08_sm200__plain__s0__b8d0d7c", gold_first=True, fingerprint="sm200", sheet_id="E08", round="R1", baseline="R0")
+    make_run(d, "e08_sm200_seeds__plain__s1__b8d0d7c", gold_first=True, fingerprint="sm200", sheet_id="E08", round="R1", baseline="R0")
+    make_run(d, "e08_sm200_seeds__plain__s2__b8d0d7c", gold_first=True, fingerprint="sm200", sheet_id="E08", round="R1", baseline="R0")
+    make_run(d, "e08_sm300__plain__s0__b8d0d7c", gold_first=False, fingerprint="sm300", sheet_id="E08", round="R1", baseline="R0")
+    t = rows(d)
+    assert t.loc["e08_sm200__plain__s0__b8d0d7c"].baseline_run_id == "dev6_rules__plain__s0__e2bc658"
+    assert t.loc["e08_sm200_seeds__plain__s1__b8d0d7c"].baseline_run_id == "r0_seeds__plain__s1__b8d0d7c"
+    assert t.loc["e08_sm200_seeds__plain__s2__b8d0d7c"].baseline_run_id == "r0_seeds__plain__s2__b8d0d7c"
+
+
+def test_seeds_from_two_experiment_files_and_commits_are_averaged_as_one_sheet_row(tmp_path):
+    d = tmp_path / "drive"
+    make_run(d, "dev6_rules__plain__s0__e2bc658", gold_first=False, sheet_id="R0", round="R0")
+    make_run(d, "r0_seeds__plain__s1__b8d0d7c", gold_first=True, sheet_id="R0", round="R0")
+    make_run(d, "r0_seeds__plain__s2__b8d0d7c", gold_first=False, sheet_id="R0", round="R0")
+    make_run(d, "e08_sm200__plain__s0__956c758", gold_first=True, fingerprint="sm200", sheet_id="E08", round="R1", baseline="R0")
+    make_run(d, "e08_sm200_seeds__plain__s1__b8d0d7c", gold_first=True, fingerprint="sm200", sheet_id="E08", round="R1", baseline="R0")
+    make_run(d, "e08_sm200_seeds__plain__s2__b8d0d7c", gold_first=False, fingerprint="sm200", sheet_id="E08", round="R1", baseline="R0")
+    make_run(d, "e08_sm300__plain__s0__956c758", gold_first=False, fingerprint="sm300", sheet_id="E08", round="R1", baseline="R0")
+    t = rows(d)
+    top200 = t.loc["e08_sm200__plain__s0__956c758"]
+    assert top200.seeds_in_mean == "s0 s1 s2" and top200.val_r10_mean_over_seeds == round(2 / 3, 6)
+    assert top200.runs_in_mean == ("e08_sm200__plain__s0__956c758 e08_sm200_seeds__plain__s1__b8d0d7c "
+                                   "e08_sm200_seeds__plain__s2__b8d0d7c")
+    assert top200.baseline_val_r10_mean_over_seeds == round(1 / 3, 6), "R0's three seeds, from two files and two commits"
+    assert top200.baseline_seeds_in_mean.split() == ["dev6_rules__plain__s0__e2bc658", "r0_seeds__plain__s1__b8d0d7c",
+                                                     "r0_seeds__plain__s2__b8d0d7c"]
+    top300 = t.loc["e08_sm300__plain__s0__956c758"]
+    assert top300.seeds_in_mean == "s0", "another shortlist of the same sheet row is not averaged in"
+    blocks = ledger.paste_blocks(t)
+    assert len(blocks) == 3, "one block each for R0, top 200 and top 300"
+    assert any("mean over 3 seeds (s0, s1, s2)" in b and "e08_sm200_seeds__plain__s2__b8d0d7c" in b for b in blocks)
+
+
+def test_runs_with_different_settings_are_not_averaged_even_under_one_sheet_id():
+    a = {"arm": "plain", "sheet_id": "E08", "fingerprint": "fp", "config": {"model": {"steps": 960}, "grid": {"seed": [0]}}}
+    b = {"arm": "plain", "sheet_id": "E08", "fingerprint": "fp", "config": {"model": {"steps": 960}, "grid": {"seed": [1, 2]}}}
+    c = {"arm": "plain", "sheet_id": "E08", "fingerprint": "fp", "config": {"model": {"steps": 1920}, "grid": {"seed": [0]}}}
+    assert ledger._group_key(a) == ledger._group_key(b), "the seed list is not part of the settings"
+    assert ledger._group_key(a) != ledger._group_key(c)
 
 
 def test_a_run_id_baseline_is_used_exactly_and_a_missing_one_is_an_error(drive):
