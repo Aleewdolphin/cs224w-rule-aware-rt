@@ -1,0 +1,17 @@
+# Smoke test for E01-E03 (the issue-level training loop), on a GPU machine: a few minutes per run, never recorded.
+# It checks the plumbing of `train: {loop: issue}` in notebook 04 (issues, RT's sampler preflight, two-pass
+# gradients, selection by validation AUROC, saving best_clf.safetensors, scoring, run.json), not the model:
+# smoke mode is twine only (12 training, 4 validation, 4 test issues), context 256, 20 steps.
+#   issue_bce             BCE only
+#   issue_listwise_count  BCE + listwise + count: every loss term the experiment uses
+# Dataset dev6 (R0's; twine is in it). SHARD "0/1" runs both, one after the other; "0/2" and "1/2" split them.
+dataset: dev6
+smoke: true
+model: {init: rt-j, train: true, ctx: 256, steps: 20, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    issue_bce: {view: {tables: plain}, train: {loop: issue, task_loss: bce}}
+    issue_listwise_count: {view: {tables: plain}, train: {loop: issue, task_loss: bce+listwise, count_weight: 0.1}}
+  seed: [0]
+baseline_arm: issue_bce
+outcome:                     # filled in after evaluation

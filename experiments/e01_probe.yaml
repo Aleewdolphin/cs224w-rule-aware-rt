@@ -1,0 +1,13 @@
+# Speed probe for E01-E03: the issue loop on the real data (dev6, all six repositories, context 1024) for 40
+# steps, seed 0, BCE only. Not a result (40 of 960 steps). It gives the minutes per step that size the full wave:
+# the log has "[x min] step 20 ..." and "[x min] step 40 ..." lines (validation every 20 steps here), and the
+# preflight runs RT's sampler over every validation issue of all six repositories. SHARD "0/1".
+# Projected full run = (minutes at step 40) x 24, plus about the same scoring time as R0.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 40, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    issue_bce: {view: {tables: plain}, train: {loop: issue, task_loss: bce}}
+  seed: [0]
+outcome:                     # filled in after evaluation

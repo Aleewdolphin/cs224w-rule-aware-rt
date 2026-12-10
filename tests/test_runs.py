@@ -743,3 +743,107 @@ def test_low_drive_space_is_said_before_training(tmp_path, monkeypatch):
     monkeypatch.setattr(runs.shutil, "disk_usage", lambda path: type("u", (), {"free": 0.4e9})())
     line = runs.drive_space_line(tmp_path)
     assert line.startswith("Drive free space: 0.4 GB. WARNING") and "without an error" in line
+
+
+# ---------------------------------------------------------------------------------------------------
+# E01-E03: the optional per-arm `train:` block (issue-level training)
+# ---------------------------------------------------------------------------------------------------
+
+# Config hash and view labels of every experiment file at aa81db4 (before the `train:` block existed). A file
+# without the block must keep both, or its finished runs would stop matching their experiment.
+PINNED_BEFORE_TRAIN_BLOCK = {
+    "chain_rules": ("1ae6a8f4543aecd2", {"chain_only": "rules>=0.1[chain]", "chain_shuffled": "rules>=0.1[chain]+shuffle0"}),
+    "chain_seeds": ("69e17415c836ce5a", {"chain_only": "rules>=0.1[chain]", "chain_shuffled": "rules>=0.1[chain]+shuffle0"}),
+    "dev4_rules": ("48b5b84ca6998842", {"plain": "plain", "rules": "rules>=0.1"}),
+    "dev6_rules": ("bb880a3e51234795", {"plain": "plain", "rules": "rules>=0.05"}),
+    "e09_rule_controls": ("1882be444955c023", {"shuffled": "rules>=0.05+shuffle0", "sparse": "rules>=0.11"}),
+    "rule_variants": ("e584994d04d90ab0", {"sparse_shuffled": "rules>=0.11+shuffle0", "top2": "rules>=0.3",
+                                           "top5": "rules>=0.1"}),
+    "rules_seeds": ("e4c28e70d1a17add", {"rules": "rules>=0.05", "shuffled": "rules>=0.05+shuffle0"}),
+    "smoke": ("367d90036b02a649", {"plain": "plain", "rules": "rules>=0.1"}),
+    "sparse_seeds": ("802e45d92932da0f", {"sparse": "rules>=0.11"}),
+    "stub_smoke": ("64974e2a6b90d62e", {"plain": "plain", "rules": "rules>=0.1"}),
+    "two_link_rules": ("a0003b8c8970f7c2", {"allshapes": "rules>=0.1", "twolink": "rules>=0.1[chain+parallel]",
+                                            "twolink_hi": "rules>=0.2[chain+parallel]",
+                                            "twolink_shuffled": "rules>=0.1[chain+parallel]+shuffle0"}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(PINNED_BEFORE_TRAIN_BLOCK))
+def test_older_experiment_files_keep_config_hash_view_labels_and_trainer(name):
+    root = Path(__file__).resolve().parents[1]
+    exp = runs.load_experiment(name, root)
+    want_hash, want_labels = PINNED_BEFORE_TRAIN_BLOCK[name]
+    assert runs.config_hash(runs.config_of(exp)) == want_hash
+    assert {a: runs.view_label(c["view"]) for a, c in exp["grid"]["arm"].items()} == want_labels
+    assert all("train" not in r for r in runs.expand_grid(exp)), "no block: RT's own trainer, as before"
+
+
+def issue_arms():
+    return {"bce": {"view": {"tables": "plain"}, "train": {"loop": "issue", "task_loss": "bce"}},
+            "both": {"view": {"tables": "plain"},
+                     "train": {"loop": "issue", "task_loss": "bce+listwise", "count_weight": 0.1}},
+            "rt": {"view": {"tables": "plain"}}}
+
+
+def test_train_block_is_carried_to_each_run_and_its_record(world):
+    name = write_experiment(world, "issue", model={"init": "rt-j", "steps": 10}, grid={"arm": issue_arms(), "seed": [0, 1]},
+                            baseline_arm="bce")
+    exp = runs.load_experiment(name, world["root"])
+    grid = runs.expand_grid(exp)
+    assert [(r["arm"], r["seed"]) for r in grid] == [("bce", 0), ("bce", 1), ("both", 0), ("both", 1), ("rt", 0), ("rt", 1)]
+    assert grid[0]["train"] == {"loop": "issue", "task_loss": "bce"} and "train" not in grid[4]
+    cfg = runs.loss_config(grid[2]["train"])
+    assert cfg.task_loss == "bce+listwise" and cfg.count_weight == 0.1 and not cfg.uses_rules
+    assert runs.loss_config(grid[0]["train"]).count_weight == 0.0
+    git = {"branch": "b", "commit": "abc1234def", "commit7": "abc1234", "dirty": False}
+    state = runs.todo(exp, git, world["drive"], shard="2/6")
+    assert state["next"]["arm"] == "both" and state["next"]["train"]["count_weight"] == 0.1
+    ds = runs.load_dataset("tiny", world["root"])
+    record = runs.start_run(world["drive"], exp, state["next"], git, ds, "plain")
+    assert record["train"] == grid[2]["train"]
+    plain = runs.start_run(world["drive"], exp, runs.todo(exp, git, world["drive"], shard="4/6")["next"], git, ds, "plain")
+    assert "train" not in plain, "an arm without the block writes the same run.json as before"
+    # a new train block is a new config
+    other = write_experiment(world, "issue2", model={"init": "rt-j", "steps": 10},
+                             grid={"arm": {**issue_arms(), "bce": {"view": {"tables": "plain"},
+                                                                   "train": {"loop": "issue", "task_loss": "bce+listwise"}}},
+                                   "seed": [0, 1]}, baseline_arm="bce")
+    assert runs.config_hash(runs.config_of(runs.load_experiment(other, world["root"]))) != runs.config_hash(runs.config_of(exp))
+
+
+@pytest.mark.parametrize("block, match", [
+    ({"loop": "rt"}, "loop"), ({"task_loss": "bce"}, "loop"), ({"loop": "issue", "task_loss": "focal"}, "task_loss"),
+    ({"loop": "issue", "task_loss": "listwise", "count_weight": 0.1}, "bce"), ({"loop": "issue", "count_weight": -1}, ">= 0"),
+    ({"loop": "issue", "count_weight": "0.1"}, "not a number"), ({"loop": "issue", "rule_weight": 0.1}, "unknown keys"),
+    ("issue", "mapping")])
+def test_bad_train_blocks_are_refused(world, block, match):
+    arms = {"a": {"view": {"tables": "plain"}, "train": block}}
+    name = write_experiment(world, "bad", model={"init": "rt-j", "steps": 10}, grid={"arm": arms, "seed": [0]}, baseline_arm="a")
+    with pytest.raises(PipelineError, match=match):
+        runs.load_experiment(name, world["root"])
+
+
+def test_the_stub_model_takes_no_train_block(world):
+    arms = {"a": {"view": {"tables": "plain"}, "train": {"loop": "issue"}}}
+    with pytest.raises(PipelineError, match="stub"):
+        runs.load_experiment(write_experiment(world, "stubt", grid={"arm": arms, "seed": [0]}, baseline_arm="a"), world["root"])
+
+
+def test_e01_e03_files_shard_one_run_per_machine():
+    root = Path(__file__).resolve().parents[1]
+    exp = runs.load_experiment("e01_e03_issue_loss", root)
+    assert exp["dataset"] == "dev6" and exp["model"]["steps"] == 960 and exp["model"]["ctx"] == 1024
+    assert exp["grid"]["seed"] == [0, 1]
+    git = {"branch": "b", "commit": "abc1234def", "commit7": "abc1234", "dirty": False}
+    seen = []
+    for k in range(8):
+        shard = runs.todo(exp, git, Path("/nonexistent-drive"), shard=f"{k}/8")["runs"]
+        assert len(shard) == 1 and shard[0]["train"]["loop"] == "issue"
+        seen.append((shard[0]["arm"], shard[0]["seed"]))
+    assert len(set(seen)) == 8
+    assert {exp["sheet"][a]["sheet_id"] for a in exp["grid"]["arm"]} == {"E01", "E02", "E03"}
+    smoke = runs.load_experiment("e01_e03_smoke", root)
+    assert smoke["smoke"] and {runs.loss_config(r["train"]).task_loss for r in runs.expand_grid(smoke)} == {"bce", "bce+listwise"}
+    probe = runs.load_experiment("e01_probe", root)
+    assert probe["model"]["steps"] == 40 and probe["dataset"] == "dev6" and not probe["smoke"]

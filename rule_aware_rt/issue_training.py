@@ -18,8 +18,9 @@ training loop whose unit is the issue:
                                         Muon + AdamW, gradient clipping, the pull back toward RT-J's weights
                                         (delta fine-tuning), and the running weight average (SWA) that is the
                                         model scored and selected
-    5. the loop    train_on_issues      validation Recall@10 every few steps (not AUROC), keeps the best,
-                                        early stopping, resumes from Drive after a lost Colab session
+    5. the loop    train_on_issues      validation Recall@10 (notebook 06) or AUROC (notebook 04's rule, used
+                                        by experiment mode) every few steps, keeps the best, early stopping,
+                                        resumes from Drive after a lost Colab session
     6. outputs     score_issues, issue_recalls, per_candidate_frame
     7. RT adapter  RTScorer, check_rt_batch, rt_node_offset
                                         RT-J through RT's own sampler, with the checks it needs
@@ -36,14 +37,17 @@ HOW ONE STEP COMPUTES THE GRADIENT OF WHOLE-ISSUE LOSSES (section 3)
                  loss of the step's issues from those logits; backward gives d loss / d logit
         pass 2   each chunk again, this time with a graph, and backward(d loss / d logit) into the model
     By the chain rule this is exactly the gradient of one big backward pass (tested), with the memory of one
-    chunk. The cost is one extra forward pass: about 4/3 of a plain step. Pass 2 must reproduce pass 1's
+    chunk. A chunk packs the candidates of several issues of one repository (`_packed_chunks`), so a step
+    needs about (candidates / chunk size) forward passes, not one padded pass per issue. The cost is one extra forward pass: about 4/3 of a plain step. Pass 2 must reproduce pass 1's
     logits, which holds because RT samples a candidate's context from (context seed, row) only; the step
     checks it and refuses to train on a scorer that does not.
 
 DIFFERENCES FROM RT'S OWN LOOP (notebook 04), on purpose
     * The loss is averaged per issue, then over issues (losses.training_loss_over_issues); RT's BCE averages
       over the candidates in its batch, which weights large issues more. Same objective otherwise.
-    * Selection is by validation Recall@10 per issue (the reported metric), not by AUROC over candidates.
+    * Selection: notebook 06 selects by validation Recall@10 per issue; notebook 04's experiment mode
+      (`select_metric="val_auroc"`) by validation AUROC, computed as RT's evaluator does (AUROC of each
+      repository's validation candidates, then the mean over repositories).
     * A candidate's sampled context changes every pass (RTScorer rebuilds the sampler with a new context
       seed), as RT's loop changes it every step. Within a pass it is fixed, which pass 2 needs.
     * Constant learning rate, as notebook 04 runs RT (no warm-up, no decay).
@@ -58,7 +62,7 @@ import hashlib
 import json
 import math
 import os
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -66,7 +70,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from rule_aware_rt.losses import LossConfig, RuleLinks, rule_links_by_issue, training_loss_over_issues
+from rule_aware_rt.losses import (LossConfig, RuleLinks, rule_links_by_issue, semantic_loss,
+                                  training_loss_over_issues)
 from rule_aware_rt.metrics import recall_at_ks_from_labels
 
 KS = (1, 5, 10)
@@ -232,18 +237,106 @@ class IssueBatches:
 # 3. GRADIENTS of whole-issue losses, chunk by chunk (see the top of the file)
 # =====================================================================================================
 
-def _chunks(n: int, size: int) -> Iterable[slice]:
-    for start in range(0, n, size):
-        yield slice(start, min(start + size, n))
+# A chunk is one forward pass: up to `chunk_size` candidates of ONE repository and split, packed from the
+# candidates of several issues (in the issues' order), so few passes are padded. Each piece is
+# (position of the issue in the list, start, stop) within that issue's candidates.
+Chunk = tuple[str, str, list[tuple[int, int, int]]]
 
 
-def _score_chunk(net, score: Scorer, issue: Issue, part: slice, context: int) -> torch.Tensor:
-    out = score(net, issue.repo, issue.split, issue.node_idxs[part], context)
-    want = part.stop - part.start
-    if out.dim() != 1 or out.shape[0] != want:
-        raise ScorerError(f"the scorer returned logits of shape {tuple(out.shape)} for {want} candidates "
-                          f"({issue.repo} issue {issue.issue_id})")
+def _packed_chunks(issues: Sequence[Issue], chunk_size: int) -> list[Chunk]:
+    groups: dict[tuple[str, str], list[int]] = {}
+    for k, issue in enumerate(issues):
+        groups.setdefault((issue.repo, issue.split), []).append(k)
+    chunks: list[Chunk] = []
+    for (repo, split), members in groups.items():
+        pieces, room = [], chunk_size
+        for k in members:
+            start, n = 0, issues[k].n
+            while start < n:
+                take = min(room, n - start)
+                pieces.append((k, start, start + take))
+                start, room = start + take, room - take
+                if room == 0:
+                    chunks.append((repo, split, pieces))
+                    pieces, room = [], chunk_size
+        if pieces:
+            chunks.append((repo, split, pieces))
+    return chunks
+
+
+def _score_chunk(net, score: Scorer, issues: Sequence[Issue], chunk: Chunk, context: int) -> torch.Tensor:
+    repo, split, pieces = chunk
+    nodes = np.concatenate([issues[k].node_idxs[a:b] for k, a, b in pieces])
+    out = score(net, repo, split, nodes, context)
+    if out.dim() != 1 or out.shape[0] != len(nodes):
+        raise ScorerError(f"the scorer returned logits of shape {tuple(out.shape)} for {len(nodes)} candidates "
+                          f"({repo} issues {sorted({issues[k].issue_id for k, _, _ in pieces})})")
     return out
+
+
+def _score_all(net, score: Scorer, issues: Sequence[Issue], chunk_size: int, context: int) -> list[torch.Tensor]:
+    """Every issue's logits (in candidate_id order), from packed chunks."""
+    parts: list[list[torch.Tensor]] = [[] for _ in issues]
+    for chunk in _packed_chunks(issues, chunk_size):
+        out = _score_chunk(net, score, issues, chunk, context)
+        at = 0
+        for k, a, b in chunk[2]:
+            parts[k].append(out[at:at + b - a])
+            at += b - a
+    return [torch.cat(p) for p in parts]
+
+
+def issue_batch_loss(
+    logits_per_issue: Sequence[torch.Tensor],
+    labels_per_issue: Sequence[torch.Tensor],
+    config: LossConfig,
+    rule_links_per_issue: Sequence[RuleLinks] | None = None,
+) -> torch.Tensor:
+    """The same number as `losses.training_loss_over_issues`, computed on the step's issues as ONE graph batch.
+
+    In PyG terms each issue is a small graph whose nodes are its candidates, and the step is a mini-batch of
+    graphs: the candidates of every issue are concatenated and `batch[i]` says which issue candidate i belongs
+    to (the `batch` vector of `torch_geometric.data.Batch`). The task losses then are per-graph operations:
+        BCE       torch_geometric.utils.scatter(per-candidate BCE, batch, reduce="mean")
+        listwise  -log scatter(softmax(logits, batch) * labels, batch, reduce="sum"): a softmax over each
+                  issue's candidates, the same per-group softmax GAT uses over a node's neighbours
+    computed in float64 (a softmax probability underflows only 708 nats below an issue's best logit). The
+    semantic losses (count, rules) stay per issue (losses.semantic_loss). The mean over issues is returned.
+    Without torch_geometric installed it falls back to losses.training_loss_over_issues (equal; tested).
+    """
+    try:
+        from torch_geometric.utils import scatter, softmax
+    except ImportError:
+        return training_loss_over_issues(logits_per_issue, labels_per_issue, config, rule_links_per_issue)
+    if not logits_per_issue:
+        raise ValueError("no issues in the batch")
+    if not config.uses_rules:
+        rule_links_per_issue = [None] * len(logits_per_issue)
+    elif rule_links_per_issue is None:
+        raise ValueError("this config needs rule links for every issue; use RT_NO_RULES for the no-rules scenario")
+    out_dtype = torch.float64 if logits_per_issue[0].dtype == torch.float64 else torch.float32
+    sizes = torch.tensor([len(x) for x in logits_per_issue], device=logits_per_issue[0].device)
+    n_issues = len(logits_per_issue)
+    batch = torch.repeat_interleave(torch.arange(n_issues, device=sizes.device), sizes)
+    x = torch.cat([t.reshape(-1) for t in logits_per_issue]).to(torch.float64)
+    y = torch.cat([torch.as_tensor(t, device=x.device).reshape(-1) for t in labels_per_issue]).to(torch.float64)
+    if x.shape != y.shape:
+        raise ValueError("logits and labels must have the same length in every issue")
+    task = x.new_zeros(n_issues) + 0.0 * x.sum()
+    if "bce" in config.task_loss:
+        pw = None if config.bce_pos_weight is None else torch.tensor(float(config.bce_pos_weight), dtype=x.dtype,
+                                                                      device=x.device)
+        bce = torch.nn.functional.binary_cross_entropy_with_logits(x, y, pos_weight=pw, reduction="none")
+        task = task + scatter(bce, batch, dim=0, dim_size=n_issues, reduce="mean")
+    if "listwise" in config.task_loss:
+        p = softmax(x, batch, num_nodes=n_issues)
+        on_changed = scatter(p * y, batch, dim=0, dim_size=n_issues, reduce="sum")
+        has_changed = scatter(y, batch, dim=0, dim_size=n_issues, reduce="sum") > 0
+        tiny = torch.finfo(x.dtype).tiny
+        task = task + torch.where(has_changed, -torch.log(on_changed.clamp_min(tiny)), torch.zeros_like(on_changed))
+    sem = torch.stack([semantic_loss(t, config, links)
+                       for t, links in zip(logits_per_issue, rule_links_per_issue, strict=True)])
+    return (task.to(out_dtype) + sem.to(out_dtype)).mean()
 
 
 def accumulate_issue_gradients(
@@ -258,34 +351,33 @@ def accumulate_issue_gradients(
 ) -> float:
     """Add d(training loss of these issues)/d(parameters) to the parameters' .grad. Returns the loss.
 
-    The loss is `losses.training_loss_over_issues(...)` of all issues together. Gradients add up across
+    The loss is `issue_batch_loss(...)` (= `losses.training_loss_over_issues(...)`) of all issues together. Gradients add up across
     calls, like loss.backward(). `recompute_*` bound how far pass 2's logits may drift from pass 1's (bf16
     kernels are not bit-exact); a scorer that samples another context on the second call is refused.
     """
     # pass 1: every logit, no graph
     leaves = []
     with torch.no_grad():
-        for issue in issues:
-            out = torch.cat([_score_chunk(net, score, issue, part, context) for part in _chunks(issue.n, chunk_size)])
+        for out in _score_all(net, score, issues, chunk_size, context):
             dtype = torch.float64 if out.dtype == torch.float64 else torch.float32
             leaves.append(out.detach().to(dtype).requires_grad_(True))
     # torch.tensor copies: the label arrays come from pandas and are read-only
     labels = [torch.tensor(i.labels, device=x.device) for i, x in zip(issues, leaves, strict=True)]
     links = [i.rule_links for i in issues] if config.uses_rules else None
-    loss = training_loss_over_issues(leaves, labels, config, links)
+    loss = issue_batch_loss(leaves, labels, config, links)
     loss.backward()
 
     # pass 2: each chunk with a graph, backpropagating d loss / d logit
-    for issue, leaf in zip(issues, leaves, strict=True):
-        for part in _chunks(issue.n, chunk_size):
-            out = _score_chunk(net, score, issue, part, context)
-            before = leaf.detach()[part].to(out.dtype)
-            if not torch.allclose(out.detach(), before, atol=recompute_atol, rtol=recompute_rtol):
-                worst = (out.detach() - before).abs().max().item()
-                raise ScorerError(f"the scorer did not give the same logits twice for the same candidates and context "
-                                  f"(largest difference {worst:.3g}, {issue.repo} issue {issue.issue_id}); "
-                                  "chunked gradients need a deterministic scorer")
-            out.backward(leaf.grad[part].to(out.dtype))
+    for chunk in _packed_chunks(issues, chunk_size):
+        out = _score_chunk(net, score, issues, chunk, context)
+        before = torch.cat([leaves[k].detach()[a:b] for k, a, b in chunk[2]]).to(out.dtype)
+        if not torch.allclose(out.detach(), before, atol=recompute_atol, rtol=recompute_rtol):
+            worst = (out.detach() - before).abs().max().item()
+            raise ScorerError(f"the scorer did not give the same logits twice for the same candidates and context "
+                              f"(largest difference {worst:.3g}, {chunk[0]} issues "
+                              f"{sorted({issues[k].issue_id for k, _, _ in chunk[2]})}); "
+                              "chunked gradients need a deterministic scorer")
+        out.backward(torch.cat([leaves[k].grad[a:b] for k, a, b in chunk[2]]).to(out.dtype))
     return float(loss.item())
 
 
@@ -425,6 +517,9 @@ class WeightAverage:
 # 5. THE LOOP
 # =====================================================================================================
 
+SELECT_METRICS = ("val_R@10", "val_auroc")
+
+
 @dataclass(frozen=True)
 class TrainSettings:
     """Every setting of a run. Saved with the run; a folder is only resumed with the same settings."""
@@ -442,10 +537,13 @@ class TrainSettings:
     optimizer: str = "muon"
     select_weights: str = "swa"         # "swa": score and select the weight average, as notebook 04 does
     seed: int = 0
+    select_metric: str = "val_R@10"     # "val_R@10" (notebook 06) or "val_auroc" (notebook 04's rule, RT's evaluator)
 
     def __post_init__(self):
         if self.select_weights not in ("swa", "live"):
             raise ValueError("select_weights must be 'swa' or 'live'")
+        if self.select_metric not in SELECT_METRICS:
+            raise ValueError(f"select_metric must be one of {SELECT_METRICS}, got {self.select_metric!r}")
         if self.total_steps < 1 or self.eval_every < 1 or self.chunk_size < 1:
             raise ValueError("total_steps, eval_every and chunk_size must be positive")
 
@@ -502,7 +600,7 @@ def train_on_issues(
     log: Callable[..., None] = print,
     stop_after_step: int | None = None,
 ) -> TrainResult:
-    """Train `net` on whole issues; select by validation Recall@10. Resumes from `out_dir` if it holds a run.
+    """Train `net` on whole issues; select by settings.select_metric on validation. Resumes from `out_dir`.
 
     net / eval_net:  the model trained, and a second copy of it that the weight average (or the live
                      weights) is copied into for scoring validation.
@@ -567,14 +665,18 @@ def train_on_issues(
             scores = score_issues(eval_net, eval_score, val_issues, settings.chunk_size, context=0)
             recalls = issue_recalls(val_issues, scores)
             row.update({f"val_R@{k}": float(recalls[f"R@{k}"].mean()) for k in KS})
-            metric = row["val_R@10"]
+            row["val_auroc"] = mean_repo_auroc(val_issues, scores)
+            metric = row[settings.select_metric]
+            if not math.isfinite(metric):
+                raise ScorerError(f"validation {settings.select_metric} is undefined at step {step} (no repository "
+                                  "has both changed and unchanged validation candidates)")
             if metric > state["best_metric"]:
                 state["best_metric"], state["best_step"] = metric, step
                 _atomic_torch_save({k: v.detach().cpu() for k, v in eval_net.state_dict().items()}, best_path)
                 per_candidate_frame(val_issues, scores).to_parquet(out / "best_val_per_candidate.parquet",
                                                                    index=False)
-            log(f"step {step}: loss {loss:.4f}, val R@10 {metric:.3f} (best {state['best_metric']:.3f} "
-                f"at step {state['best_step']})")
+            log(f"step {step}: loss {loss:.4f}, val R@10 {row['val_R@10']:.3f}, val AUROC {row['val_auroc']:.4f}; "
+                f"selected by {settings.select_metric}: best {state['best_metric']:.4f} at step {state['best_step']}")
             if settings.patience is not None and step - state["best_step"] >= settings.patience:
                 state["stopped_early"] = True
             state["history"].append(row)
@@ -599,8 +701,7 @@ def train_on_issues(
 @torch.no_grad()
 def score_issues(net, score: Scorer, issues: Sequence[Issue], chunk_size: int, context: int) -> list[np.ndarray]:
     """One float64 score array per issue, in candidate_id order."""
-    return [torch.cat([_score_chunk(net, score, i, part, context) for part in _chunks(i.n, chunk_size)])
-            .detach().double().cpu().numpy() for i in issues]
+    return [x.detach().double().cpu().numpy() for x in _score_all(net, score, issues, chunk_size, context)]
 
 
 def issue_recalls(issues: Sequence[Issue], scores: Sequence[np.ndarray]) -> pd.DataFrame:
@@ -609,6 +710,30 @@ def issue_recalls(issues: Sequence[Issue], scores: Sequence[np.ndarray]) -> pd.D
              **recall_at_ks_from_labels(s, i.labels, ks=KS, n_gold=i.n_gold, tiebreak=i.tiebreak)}
             for i, s in zip(issues, scores, strict=True)]
     return pd.DataFrame(rows, columns=["repo", "split", "issue_id", *[f"R@{k}" for k in KS]])
+
+
+def auroc(scores: np.ndarray, labels: np.ndarray) -> float:
+    """Area under the ROC curve (ties count half), as sklearn's roc_auc_score; nan with only one class."""
+    y = np.asarray(labels, dtype=bool)
+    n_pos, n_neg = int(y.sum()), int((~y).sum())
+    if n_pos == 0 or n_neg == 0:
+        return float("nan")
+    ranks = pd.Series(np.asarray(scores, dtype=np.float64)).rank(method="average").to_numpy()
+    return float((ranks[y].sum() - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg))
+
+
+def mean_repo_auroc(issues: Sequence[Issue], scores: Sequence[np.ndarray]) -> float:
+    """RT's selection metric: the AUROC of each repository's candidates, then the mean over repositories
+    (rt/train/_train.py, eval_avg_metrics: one value per task, i.e. per repository, then "mean"). A repository
+    whose candidates are all one class is skipped, as RT skips it."""
+    by_repo: dict[str, tuple[list, list]] = {}
+    for i, s in zip(issues, scores, strict=True):
+        sc, lab = by_repo.setdefault(i.repo, ([], []))
+        sc.append(np.asarray(s, dtype=np.float64))
+        lab.append(np.asarray(i.labels, dtype=bool))
+    values = [auroc(np.concatenate(sc), np.concatenate(lab)) for sc, lab in by_repo.values()]
+    values = [v for v in values if math.isfinite(v)]
+    return float(np.mean(values)) if values else float("nan")
 
 
 def per_candidate_frame(issues: Sequence[Issue], scores: Sequence[np.ndarray]) -> pd.DataFrame:
@@ -667,13 +792,15 @@ class RTScorer:
     (`check_rt_batch`) and runs the model. With vary_context=True, `context` picks the sampler's context
     seed (context_seed + context), so training sees a new neighbourhood for each candidate every pass, as
     RT's loop does; samplers are rebuilt when `context` changes (the last one is kept).
+    cache_batches > 0 keeps that many recent sampled batches (on the CPU, about 0.2 GB each at 128 contexts of
+    1024 cells), so a training step's second pass reuses the first pass's contexts instead of sampling them again.
     """
 
     def __init__(self, pre_dir, repos: Sequence[str], splits: Sequence[str], *, embedder: str, d_text: int,
                  ctx_size: int, local_ctx_size_list: Sequence[int], bfs_width_list: Sequence[int],
                  prefer_latest_list: Sequence[bool], num_walks: int, walk_length: int, chunk_cap: int,
                  context_seed: int = 0, vary_context: bool = True, device: str = "cuda",
-                 timeout_per_item: float = 10.0, mmap_populate: bool = True):
+                 timeout_per_item: float = 10.0, mmap_populate: bool = True, cache_batches: int = 0):
         from rt.data import get_tasks
 
         self.pre_dir, self.ctx_size, self.device, self.chunk_cap = str(pre_dir), ctx_size, device, chunk_cap
@@ -694,6 +821,7 @@ class RTScorer:
         self.d_text = d_text
         self.labels: dict[tuple[str, str], dict[int, bool]] = {}
         self._sampler, self._sampler_seed = None, None
+        self.cache_batches, self._cache = int(cache_batches), {}
 
     def expect(self, issues: Sequence[Issue]) -> None:
         """Remember the export's labels, so every batch is also checked against them."""
@@ -724,7 +852,15 @@ class RTScorer:
         return batch
 
     def __call__(self, model, repo: str, split: str, node_idxs: np.ndarray, context: int) -> torch.Tensor:
-        batch = self.batch(repo, split, np.asarray(node_idxs, dtype=np.int64), context)
+        node_idxs = np.asarray(node_idxs, dtype=np.int64)
+        key = (repo, split, context if self.vary_context else 0, node_idxs.tobytes())
+        batch = self._cache.get(key)
+        if batch is None:
+            batch = self.batch(repo, split, node_idxs, context)
+            if self.cache_batches > 0:
+                while len(self._cache) >= self.cache_batches:
+                    self._cache.pop(next(iter(self._cache)))   # the oldest
+                self._cache[key] = batch
         batch = {k: v.to(self.device, non_blocking=True) for k, v in batch.items()}
         _, yhat, _, sorted_is_targets = model(batch, return_embeddings=False)
         logits = (yhat["number"].squeeze(-1) * sorted_is_targets.to(yhat["number"].dtype)).sum(dim=1)

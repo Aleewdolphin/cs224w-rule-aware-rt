@@ -337,6 +337,39 @@ CHECKPOINT_SWITCHES = ("keep_checkpoint", "resume_on_drive")
 # arm's value wins). Copied into run.json and the ledger; they change nothing about what a run does.
 #   sheet_id: the row's ID (R0, E28)   round: R0, R2, ...   baseline: a sheet ID (R0) or a run id to compare against
 SHEET_KEYS = ("sheet_id", "round", "baseline")
+# How an arm trains (E01-E03). Optional per-arm block `train: {loop: issue, task_loss: bce+listwise, count_weight: 0.1}`.
+# Without it an arm trains with RT's own trainer, exactly as before; an arm without the block keeps its config hash
+# (the block enters the grid, and so config_of, only when the arm has it).
+#   loop: issue          whole issues per step (rule_aware_rt/issue_training.py), the loop per-issue losses need
+#   task_loss            bce | bce+listwise (losses.LossConfig.task_loss)
+#   count_weight         >= 0; the count loss "a fix changes 1 to 10 shortlisted functions" (0 = off)
+TRAIN_KEYS = {"loop", "task_loss", "count_weight"}
+TRAIN_LOOPS = ("issue",)
+
+
+def _check_train(block, where: str) -> dict:
+    if not isinstance(block, dict):
+        raise PipelineError(f"{where}: must be a mapping like {{loop: issue, task_loss: bce}}")
+    unknown = set(block) - TRAIN_KEYS
+    if unknown:
+        raise PipelineError(f"{where}: unknown keys {sorted(unknown)}; allowed: {sorted(TRAIN_KEYS)}")
+    if block.get("loop") not in TRAIN_LOOPS:
+        raise PipelineError(f"{where}.loop: must be one of {list(TRAIN_LOOPS)}, not {block.get('loop')!r}")
+    weight = block.get("count_weight", 0.0)
+    if isinstance(weight, bool) or not isinstance(weight, (int, float)):
+        raise PipelineError(f"{where}.count_weight: {weight!r} is not a number")
+    try:
+        loss_config(block)
+    except ValueError as err:
+        raise PipelineError(f"{where}: {err}") from None
+    return dict(block)
+
+
+def loss_config(block: dict):
+    """The losses.LossConfig of an arm's `train:` block (task loss and count weight; no rule loss yet)."""
+    from rule_aware_rt.losses import LossConfig
+
+    return LossConfig(task_loss=block.get("task_loss", "bce"), count_weight=float(block.get("count_weight", 0.0)))
 
 
 def load_experiment(name: str, root: Path) -> dict:
@@ -390,7 +423,7 @@ def load_experiment(name: str, root: Path) -> dict:
         raise PipelineError(f"experiments/{name}.yaml: grid may hold only 'arm' and 'seed'")
     for arm, cfg in arms.items():
         view = (cfg or {}).get("view") or {}
-        if set(cfg or {}) - {"view", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
+        if set(cfg or {}) - {"view", "train", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...], "
                                 "rule_shuffle_seed: 0)")
@@ -400,9 +433,15 @@ def load_experiment(name: str, root: Path) -> dict:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: {err}") from None
         if view["tables"] == "plain" and len(view) > 1:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings")
+        if "train" in (cfg or {}):
+            cfg["train"] = _check_train(cfg["train"], f"experiments/{name}.yaml, arm {arm}, train")
+            if stub:
+                raise PipelineError(f"experiments/{name}.yaml, arm {arm}: the stub model trains nothing; drop `train:`")
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
         raise PipelineError(f"experiments/{name}.yaml: grid.seed must be a list of different whole numbers")
-    exp["grid"] = {"arm": {a: {"view": dict(c["view"])} for a, c in arms.items()}, "seed": list(seeds)}
+    # `train` only for arms that have it, so the grid (and config hash) of every older file stays as it was
+    exp["grid"] = {"arm": {a: {"view": dict(c["view"]), **({"train": dict(c["train"])} if "train" in c else {})}
+                           for a, c in arms.items()}, "seed": list(seeds)}
     # kept outside the grid, so config_of (and the config hash) do not change when a sheet row is filled in
     exp["sheet"] = {a: {k: _sheet_value((c or {}).get(k, exp.get(k))) for k in SHEET_KEYS} for a, c in arms.items()}
     if exp.get("baseline_arm") is not None and exp["baseline_arm"] not in arms:
@@ -424,9 +463,14 @@ def config_hash(config: dict) -> str:
 
 
 def expand_grid(exp: dict) -> list[dict]:
-    """Every run of an experiment, in a fixed order: arms as written in the file, then seeds."""
-    return [{"arm": arm, "seed": seed, "view": exp["grid"]["arm"][arm]["view"]}
-            for arm in exp["grid"]["arm"] for seed in exp["grid"]["seed"]]
+    """Every run of an experiment, in a fixed order: arms as written in the file, then seeds.
+
+    A run carries `train` (the arm's train block) only when its arm has one: no block means RT's own trainer.
+    """
+    arms = exp["grid"]["arm"]
+    return [{"arm": arm, "seed": seed, "view": arms[arm]["view"],
+             **({"train": dict(arms[arm]["train"])} if "train" in arms[arm] else {})}
+            for arm in arms for seed in exp["grid"]["seed"]]
 
 
 def parse_shard(shard: str | None) -> tuple[int, int]:
@@ -817,6 +861,7 @@ def start_run(drive: Path, exp: dict, run: dict, git: dict, dataset: dict, view:
         "start": old["start"] if old else now(), "end": None, "train_minutes": None, "score_minutes": None,
         "best_step": None, "status": "running", "smoke": exp["smoke"], "stub": exp["model"]["init"] == "stub",
         "resumed": (old.get("resumed", 0) + 1) if old else 0,
+        **({"train": dict(run["train"])} if run.get("train") else {}),   # only issue-loop arms: older records unchanged
         **{k: (exp.get("sheet") or {}).get(run["arm"], {}).get(k) for k in SHEET_KEYS},
     }
     drive_write(folder / "run.json", json.dumps(record, indent=2) + "\n", replace_in_unfinished_run=True)

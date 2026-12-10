@@ -434,6 +434,84 @@ EXP_TRAIN = swap(EXP_TRAIN, 'TASKS = [(f"grepo-{r}", "candidate-changed") for r 
                  'TASKS = [(f"grepo-{r}", "candidate-changed") for r in TRAIN_REPOS]')
 EXP_SCORE_DEFS = swap(SCORE_DEFS, "shuffle_seed=0, context_seed=0,", "shuffle_seed=0, context_seed=EVAL_SEED,")
 
+# E01-E03: an arm with a `train: {loop: issue, ...}` block trains on whole issues (rule_aware_rt/issue_training.py)
+# instead of calling rt.train. Everything around it is shared with RT's trainer: the data, the step budget, the
+# evaluation cadence and patience, the selection rule (validation AUROC of the weight average, per repository then
+# the mean, as RT's evaluator), and the scoring (the selected weights are saved where RT's trainer saves them, as
+# best_clf.safetensors with its step, so SCORE_LOAD and predict() below run unchanged). The training contexts use
+# the same sampler settings as the rt.train call above; validation uses its evaluator's (256, 32, latest, seed 1).
+ISSUE_TRAIN = r"""
+from rule_aware_rt import issue_training as it
+from rt.model.checkpoints import load_model, resolve_checkpoint, save_model
+
+TRAIN_OPT = RUN["train"]
+LOSS_CONFIG = runs.loss_config(TRAIN_OPT)
+CHUNK = TOKENS_PER_GPU // CTX   # contexts per forward pass: RT's micro-batch at this context size
+RUN_DIR = Path(OUT_ROOT) / "no-wandb-entity" / "grepo-finetune" / RUN_ID   # where RT's trainer would put it
+ISSUES = {"train": [], "val": []}   # never the test split
+for r in TRAIN_REPOS:
+    for s in ISSUES:
+        ISSUES[s] += it.load_issues(DATA / "relbench" / f"grepo-{r}", r, s, it.rt_node_offset(PRE, r, s), loss=LOSS_CONFIG)
+say(f"issue loop ({TRAIN_OPT}): {len(ISSUES['train'])} training issues ({sum(i.n for i in ISSUES['train']):,} candidates, "
+    f"largest {max(i.n for i in ISSUES['train'])}), {len(ISSUES['val'])} validation issues; {CHUNK} contexts per chunk")
+common = dict(embedder=cfg["embedder"], d_text=cfg["d_text"], ctx_size=CTX, walk_length=20, chunk_cap=CHUNK,
+              device="cuda", timeout_per_item=10.0)
+train_scorer = it.RTScorer(PRE, TRAIN_REPOS, ["train"], local_ctx_size_list=[c for c in (128, 256, 512, 1024) if c <= CTX],
+                           bfs_width_list=[16, 64, 256], prefer_latest_list=[False, True], num_walks=1_000,
+                           context_seed=SEED, vary_context=True, cache_batches=8, **common)   # pass 2 reuses pass 1's contexts
+eval_scorer = it.RTScorer(PRE, TRAIN_REPOS, ["val"], local_ctx_size_list=[256], bfs_width_list=[32],
+                          prefer_latest_list=[True], num_walks=1_000, context_seed=1, vary_context=False, **common)
+train_scorer.expect(ISSUES["train"])
+eval_scorer.expect(ISSUES["val"])
+t0 = time.time()   # preflight: RT's sampler must serve every requested row with its own label (it.check_rt_batch)
+_rng = np.random.default_rng(0)
+_sample = [ISSUES["train"][k] for k in _rng.choice(len(ISSUES["train"]), size=min(50, len(ISSUES["train"])), replace=False)]
+for _scorer, _group in [(train_scorer, _sample), (eval_scorer, ISSUES["val"])]:
+    for _issue in _group:
+        for _start in range(0, _issue.n, CHUNK):
+            _scorer.batch(_issue.repo, _issue.split, _issue.node_idxs[_start:_start + CHUNK], context=0)
+say(f"preflight passed: {len(_sample)} training and {len(ISSUES['val'])} validation issues ({time.time() - t0:.0f}s)")
+
+import torch._dynamo
+torch._dynamo.config.cache_size_limit = max(torch._dynamo.config.cache_size_limit, 32)   # a few padded chunk sizes
+net = RelationalTransformer.from_pretrained(BASE_CKPT, device="cuda", compile=True, materialize_attn_masks=True, loss_fn="bce").to(torch.bfloat16)
+eval_net = RelationalTransformer.from_pretrained(BASE_CKPT, device="cuda", compile=True, materialize_attn_masks=True, loss_fn="bce").to(torch.bfloat16)
+BASE_STATE = load_model(resolve_checkpoint(BASE_CKPT)[1])   # delta fine-tuning pulls toward these, as rt.train does
+# Budget: the same number of gradient updates as rt.train (TOTAL_STEPS), and about the same candidates per update.
+# A step takes whole issues until it holds ISSUE_FILL candidates; with dev6's training issues (about 123 candidates
+# each) a fill of 176 gives a mean of about 256 candidates per step, RT's batch (a fill of 256 would give about 321).
+ISSUE_FILL = 176
+SETTINGS = it.TrainSettings(
+    loss=LOSS_CONFIG, total_steps=TOTAL_STEPS, candidates_per_step=ISSUE_FILL, chunk_size=CHUNK, eval_every=EVAL_FREQ,
+    patience=PATIENCE, lr=5e-4, wd=0.1, grad_norm_max=1.0, swa_momentum=0.9999, optimizer="muon",
+    select_weights="swa", seed=SEED, select_metric="val_auroc",
+)
+t0 = time.time()
+RESULT = it.train_on_issues(
+    net=net, eval_net=eval_net, train_score=train_scorer, eval_score=eval_scorer,
+    train_issues=ISSUES["train"], val_issues=ISSUES["val"], settings=SETTINGS, out_dir=RUN_DIR,
+    base_state=BASE_STATE, log=lambda text: say(f"[{(time.time() - t0) / 60:.1f} min] {text}"),
+)
+TRAIN_MINUTES = (time.time() - t0) / 60
+save_model({k: v.contiguous() for k, v in torch.load(RESULT.best_path, map_location="cpu", weights_only=True).items()},
+           RUN_DIR / "best_clf.safetensors", metadata={"step": RESULT.best_step})
+(RUN_DIR / "config.json").write_text(json.dumps(cfg, indent=2) + "\n")   # what from_pretrained reads next to the weights
+_hist = RESULT.history
+ISSUE_EXTRA = {"issue_training": {
+    **TRAIN_OPT,
+    "budget": "same number of gradient updates as RT's trainer (model.steps), and about the same candidates per "
+              "update: each update takes whole issues until it holds at least fill_candidates (RT: 256 per update)",
+    "fill_candidates": ISSUE_FILL, "steps_trained": int(_hist.step.max()),
+    "candidates_seen": int(_hist.candidates.sum()), "mean_candidates_per_step": round(float(_hist.candidates.mean()), 1),
+    "stopped_early": bool(RESULT.stopped_early), "select_metric": "val_auroc (per repository, then the mean)",
+    "best_val_auroc": round(float(RESULT.best_metric), 5),
+}}
+say(f"issue loop: {ISSUE_EXTRA['issue_training']['steps_trained']} steps, mean {ISSUE_EXTRA['issue_training']['mean_candidates_per_step']} "
+    f"candidates per step; best validation AUROC {RESULT.best_metric:.4f} at step {RESULT.best_step}")
+del net, eval_net, train_scorer, eval_scorer, BASE_STATE
+torch.cuda.empty_cache()
+"""
+
 md(r"""
 ## Experiment mode: every run of the experiment
 
@@ -473,7 +551,7 @@ if EXPERIMENT is not None:
             print(runs.drive_space_line(DRIVE))   # a full Drive stops uploading without an error, so say it before training
         REAL_LINK = os.link   # the train fragment swaps os.link for a copy on Drive; put back after every run (see finally)
         try:
-            TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS = 0.0, None, None
+            TRAIN_MINUTES, BEST_STEP, TOTAL_STEPS, ISSUE_EXTRA = 0.0, None, None, {}
             t_score = time.time()
             if STUB:
                 PER = pd.concat([runs.candidate_frame(DATA, r, TIERS[r]) for r in REPOS], ignore_index=True)
@@ -491,7 +569,10 @@ __PREPROCESS__
                 TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
                 # RT's trainer saves and resumes here: this machine's disk (gone when the session ends), or the run folder on Drive
                 OUT_ROOT = str((runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID) / "checkpoints")
+                if RUN.get("train") is None:   # RT's own trainer: every arm without a `train:` block
 __TRAIN__
+                else:   # the arm's `train:` block (E01-E03): whole issues per step, rule_aware_rt/issue_training.py
+__ISSUE_TRAIN__
                 say(f"trained {TOTAL_STEPS} steps at context {CTX} in {TRAIN_MINUTES:.0f} minutes")
                 runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
                 # ---- score
@@ -516,7 +597,8 @@ __SCORE_DEFS__
                 + ", ".join(f"R@{k} {val[f'R@{k}'].mean():.3f}" for k in (1, 5, 10)) + f" over {len(val)} issues")
             LOG.append(f"saved {RUN_ID}, status done")
             runs.save_run(DRIVE, RECORD, PER, log="\n".join(LOG) + "\n", train_minutes=round(TRAIN_MINUTES, 1),
-                          score_minutes=round((time.time() - t_score) / 60, 1), best_step=BEST_STEP, steps=TOTAL_STEPS)
+                          score_minutes=round((time.time() - t_score) / 60, 1), best_step=BEST_STEP, steps=TOTAL_STEPS,
+                          **ISSUE_EXTRA)
             print(f"saved {RUN_ID}, status done")
             if not STUB:
                 print(runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"]))   # about 2 GB a run, no longer needed
@@ -532,7 +614,8 @@ __SCORE_DEFS__
                   "on a laptop: python scripts/evaluate.py --ledger")
         STATE = runs.todo(EXP, GIT, DRIVE, SHARD, claim=CLAIM)
         print(STATE["line"])
-""".replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN__", inside(EXP_TRAIN, 4))
+""".replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN__", inside(EXP_TRAIN, 5))
+     .replace("__ISSUE_TRAIN__", inside(ISSUE_TRAIN, 5))
      .replace("__SCORE_LOAD__", inside(SCORE_LOAD, 4)).replace("__SCORE_DEFS__", inside(EXP_SCORE_DEFS, 4)))
 
 md(r"""

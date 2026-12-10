@@ -1,0 +1,29 @@
+# E01, E02, E03 (round R3): training on whole issues, and two losses that need it. Baseline: R0 (plain RT, dev6).
+# Every arm trains on WHOLE ISSUES (arm block `train: {loop: issue, ...}`, rule_aware_rt/issue_training.py): each
+# step takes all candidates of a few issues (at least 256 candidates), because a listwise or count loss needs all
+# of an issue's candidates at once. RT's own trainer (R0) samples candidates one at a time and cannot do that.
+#   issue_bce             E01: plain BCE in the new loop. Does it land near R0 (val Recall@10 0.407 seed 0,
+#                         0.396 mean of 3 seeds)? If not, nothing trained in this loop compares with R0.
+#   issue_listwise        E02: BCE + listwise (softmax over one issue's candidates). Compare with issue_bce.
+#   issue_count           E03: BCE + count loss, weight 0.1 ("a fix changes 1 to 10 shortlisted functions").
+#   issue_listwise_count  E03 on top of E02: BCE + listwise + count. Compare with issue_bce and issue_listwise.
+# Same as R0 otherwise: dataset dev6, plain tables, context 1024, 960 gradient updates, selection by validation
+# AUROC every 40 steps (patience 240), the same scoring. Note: the sheet rows say dev4 and "W4"; both are stale:
+# R0 is on dev6 and W4 does not exist yet, so the base is R0's setup. Seeds 0 and 1 (the sheet asks 3 for
+# E02/E03; seed 2 comes later): read tonight's result as a screen.
+# SHARD "0/8" ... "7/8": one run per machine, in the order arm (as listed) then seed:
+#   0/8 issue_bce s0, 1/8 issue_bce s1, 2/8 issue_listwise s0, 3/8 issue_listwise s1, 4/8 issue_count s0,
+#   5/8 issue_count s1, 6/8 issue_listwise_count s0, 7/8 issue_listwise_count s1.
+# Details and fairness checks: notes/experiments/E01_E03_issue_level_training.md
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    issue_bce: {view: {tables: plain}, train: {loop: issue, task_loss: bce}, sheet_id: E01, round: R3, baseline: R0}
+    issue_listwise: {view: {tables: plain}, train: {loop: issue, task_loss: bce+listwise}, sheet_id: E02, round: R3, baseline: E01}
+    issue_count: {view: {tables: plain}, train: {loop: issue, task_loss: bce, count_weight: 0.1}, sheet_id: E03, round: R3, baseline: E01}
+    issue_listwise_count: {view: {tables: plain}, train: {loop: issue, task_loss: bce+listwise, count_weight: 0.1}, sheet_id: E03, round: R3, baseline: E01}
+  seed: [0, 1]
+baseline_arm: issue_bce
+outcome:                     # filled in after evaluation

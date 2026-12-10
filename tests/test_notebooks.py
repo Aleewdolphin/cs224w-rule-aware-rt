@@ -116,3 +116,24 @@ def test_notebook_04_experiment_loop_keeps_training_files_off_drive_unless_asked
     keep, save = cell.index("runs.keep_checkpoint(DRIVE, RUN_ID, best_path)"), cell.index("runs.save_run(DRIVE")
     clear = cell.index('runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"])')
     assert space < train < keep < save < clear
+
+
+def test_notebook_04_trains_on_whole_issues_only_for_arms_with_a_train_block():
+    """E01-E03: `train: {loop: issue}` swaps only the training step. Without the block the run calls rt.train with the
+    same text as before; with it, issue_training trains on train + val issues only, selects by validation AUROC, and
+    leaves best_clf.safetensors where the shared scoring code reads it."""
+    import ast
+
+    cell = next(src for kind, src in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb")
+                if kind == "code" and src.startswith("if EXPERIMENT is not None:") and "train(" in src)
+    branch = next(n for n in ast.walk(ast.parse(cell))
+                  if isinstance(n, ast.If) and ast.unparse(n.test) == "RUN.get('train') is None")
+    rt_path, issue_path = ast.unparse(ast.Module(branch.body, [])), ast.unparse(ast.Module(branch.orelse, []))
+    assert "train(" in rt_path and "train_on_issues" not in rt_path
+    assert "it.train_on_issues(" in issue_path and "train(embedder" not in issue_path
+    assert "select_metric='val_auroc'" in issue_path and "runs.loss_config(TRAIN_OPT)" in issue_path
+    assert "ISSUES = {'train': [], 'val': []}" in issue_path and "'test'" not in issue_path
+    assert "RUN_DIR / 'best_clf.safetensors'" in issue_path
+    # the scoring after the branch is shared: it loads best_clf.safetensors from RUN_DIR in both paths
+    assert cell.index('best_path = RUN_DIR / "best_clf.safetensors"') > cell.index("it.train_on_issues(")
+    assert "**ISSUE_EXTRA)" in cell and "ISSUE_EXTRA = 0.0, None, None, {}" in cell   # RT path: nothing extra in run.json

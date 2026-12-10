@@ -460,3 +460,143 @@ def test_rt_alignment_check_catches_a_silently_swapped_row():
 def test_rt_alignment_check_catches_wrong_labels():
     with pytest.raises(it.ScorerError, match="label"):
         it.check_rt_batch(fake_batch([5, 6], [5, 6], [1, 1]), np.array([5, 6]), labels=np.array([True, False]))
+
+
+# ---------------------------------------------------------------------------------------------------
+# E01-E03: the step's issues as one PyG graph batch, and selection by validation AUROC
+# ---------------------------------------------------------------------------------------------------
+
+LOSS_PATHS = [PLAIN_RT, LossConfig(task_loss="bce+listwise"), RT_NO_RULES,
+              LossConfig(task_loss="bce+listwise", count_weight=0.1), LossConfig(bce_pos_weight=5.0),
+              RT_WITH_RULES.replace(rule_exclude_templates=())]
+LOSS_IDS = ["bce", "bce+listwise", "bce+count", "bce+listwise+count", "bce-posweight", "rules"]
+
+
+def made_up_batch(dtype, seed=0, with_empty=True):
+    g = torch.Generator().manual_seed(seed)
+    sizes = [7, 1, 30, 12]
+    logits = [(3 * torch.randn(n, generator=g)).to(dtype).requires_grad_(True) for n in sizes]
+    labels = [torch.rand(n, generator=g) < 0.3 for n in sizes]
+    labels[2][0] = True
+    if with_empty:
+        labels[3][:] = False   # an issue whose shortlist holds no changed function: listwise gives 0
+    m = 3
+    links = [(torch.tensor([0, 0, 0][:min(m, n)]) % n, torch.tensor([1, 2, 3][:min(m, n)]) % n,
+              torch.full((min(m, n),), 0.4)) for n in sizes]
+    return logits, labels, links
+
+
+@pytest.mark.parametrize("config", LOSS_PATHS, ids=LOSS_IDS)
+@pytest.mark.parametrize("dtype", [torch.float64, torch.float32])
+def test_graph_batch_loss_equals_the_per_issue_loss(config, dtype):
+    pytest.importorskip("torch_geometric")
+    logits, labels, links = made_up_batch(dtype)
+    use = links if config.uses_rules else None
+    want = training_loss_over_issues(logits, labels, config, use)
+    want_grads = torch.autograd.grad(want, logits)
+    got = it.issue_batch_loss(logits, labels, config, use)
+    got_grads = torch.autograd.grad(got, logits)
+    assert got.dtype == want.dtype
+    tol = dict(rtol=1e-10, atol=1e-12) if dtype == torch.float64 else dict(rtol=1e-5, atol=1e-6)
+    torch.testing.assert_close(got, want, **tol)
+    for a, b in zip(got_grads, want_grads, strict=True):
+        torch.testing.assert_close(a, b, **tol)
+
+
+def test_graph_batch_loss_falls_back_without_pyg(monkeypatch):
+    import sys
+
+    logits, labels, _ = made_up_batch(torch.float64)
+    config = LossConfig(task_loss="bce+listwise", count_weight=0.1)
+    monkeypatch.setitem(sys.modules, "torch_geometric.utils", None)   # import fails, as on a Colab without PyG
+    got = it.issue_batch_loss(logits, labels, config)
+    torch.testing.assert_close(got, training_loss_over_issues(logits, labels, config), rtol=1e-12, atol=1e-12)
+
+
+def test_graph_batch_listwise_stays_finite_far_below_the_best_logit():
+    pytest.importorskip("torch_geometric")
+    x = torch.tensor([0.0, -500.0, -900.0], requires_grad=True)
+    loss = it.issue_batch_loss([x], [torch.tensor([False, True, False])], LossConfig(task_loss="bce+listwise"))
+    assert torch.isfinite(loss)
+    loss = it.issue_batch_loss([x], [torch.tensor([False, False, True])], LossConfig(task_loss="bce+listwise"))
+    assert torch.isfinite(loss) and torch.isfinite(torch.autograd.grad(loss, x)[0]).all()
+
+
+def test_graph_batch_loss_refuses_mismatched_labels():
+    pytest.importorskip("torch_geometric")
+    with pytest.raises(ValueError):
+        it.issue_batch_loss([torch.zeros(3)], [torch.zeros(4, dtype=torch.bool)], PLAIN_RT)
+
+
+def test_auroc_counts_ties_half_and_is_nan_with_one_class():
+    assert it.auroc(np.array([0.1, 0.4, 0.35, 0.8]), np.array([0, 0, 1, 1])) == pytest.approx(0.75)
+    assert it.auroc(np.array([1.0, 1.0]), np.array([0, 1])) == pytest.approx(0.5)
+    assert np.isnan(it.auroc(np.array([0.1, 0.2]), np.array([1, 1])))
+    sk = pytest.importorskip("sklearn.metrics")
+    rng = np.random.default_rng(0)
+    s, y = rng.normal(size=200).round(1), rng.random(200) < 0.2
+    assert it.auroc(s, y) == pytest.approx(sk.roc_auc_score(y, s))
+
+
+def test_selection_auroc_is_per_repository_then_the_mean():
+    def issue(repo, labels, k):
+        n = len(labels)
+        return it.Issue(repo=repo, split="val", issue_id=k, candidate_ids=np.arange(n), function_ids=np.arange(n),
+                        node_idxs=np.arange(n), labels=np.array(labels, dtype=bool), n_gold=max(1, sum(labels)),
+                        tiebreak=np.arange(1, n + 1))
+    issues = [issue("a", [1, 0], 0), issue("a", [0, 1], 1), issue("b", [1, 0, 0], 2), issue("c", [0, 0], 3)]
+    scores = [np.array([0.9, 0.1]), np.array([0.8, 0.2]), np.array([0.3, 0.2, 0.1]), np.array([0.5, 0.4])]
+    # a: pooled over its two issues, 3 of 4 pairs right, 0.75; b: 1.0; c: one class, skipped as RT skips it
+    assert it.mean_repo_auroc(issues, scores) == pytest.approx(0.875)
+
+
+def test_training_can_select_by_validation_auroc(tmp_path):
+    run = make_run(tmp_path, total_steps=30)
+    run["settings"] = run["settings"].replace(select_metric="val_auroc")
+    result = it.train_on_issues(**run)
+    evals = result.history.dropna(subset=["val_auroc"])
+    assert list(evals.step) == list(range(5, 31, 5))
+    assert result.best_metric == evals["val_auroc"].max()
+    assert result.best_step == int(evals.step[evals["val_auroc"].idxmax()])
+    best = StubNet()
+    best.load_state_dict(torch.load(result.best_path, weights_only=True))
+    again = it.score_issues(best, stub_score, run["val_issues"], 16, 0)
+    assert it.mean_repo_auroc(run["val_issues"], again) == pytest.approx(result.best_metric)
+
+
+def test_unknown_selection_metric_is_refused():
+    with pytest.raises(ValueError, match="select_metric"):
+        it.TrainSettings(loss=PLAIN_RT, total_steps=10, select_metric="val_R@5")
+
+
+def test_packed_chunks_cover_every_candidate_once_one_repository_per_chunk():
+    rng = np.random.default_rng(7)
+    issues = toy_issues(5, "train", rng) + [i.replace(repo="other") for i in toy_issues(4, "train", rng, start=50)]
+    issues = [issues[k] for k in rng.permutation(len(issues))]
+    chunks = it._packed_chunks(issues, 16)
+    seen = {k: [] for k in range(len(issues))}
+    for repo, split, pieces in chunks:
+        assert sum(b - a for _, a, b in pieces) <= 16
+        assert {issues[k].repo for k, _, _ in pieces} == {repo}
+        for k, a, b in pieces:
+            seen[k].extend(range(a, b))
+    assert all(seen[k] == list(range(issues[k].n)) for k in seen)
+    total = sum(i.n for i in issues)
+    assert len(chunks) <= -(-sum(i.n for i in issues if i.repo == "toy") // 16) + -(-(total - sum(
+        i.n for i in issues if i.repo == "toy")) // 16)
+
+
+@pytest.mark.parametrize("config", [PLAIN_RT, LossConfig(task_loss="bce+listwise", count_weight=0.1)], ids=["bce", "all"])
+def test_packed_gradients_equal_one_full_backward_across_repositories(config):
+    rng = np.random.default_rng(8)
+    issues = toy_issues(3, "train", rng) + [i.replace(repo="other") for i in toy_issues(2, "train", rng, start=9)]
+    net = StubNet().double()
+    want_loss, want = full_grads(net, issues, config, context=1)
+    net.zero_grad()
+    got_loss = it.accumulate_issue_gradients(net, stub_score, issues, config, chunk_size=13, context=1)
+    assert got_loss == pytest.approx(want_loss, rel=1e-12)
+    for n, p in net.named_parameters():
+        torch.testing.assert_close(p.grad, want[n], rtol=1e-10, atol=1e-12, msg=n)
+    scores = it.score_issues(net, stub_score, issues, 13, 1)
+    for i, s in zip(issues, scores, strict=True):
+        np.testing.assert_allclose(s, stub_score(net, i.repo, i.split, i.node_idxs, 1).detach().numpy())
