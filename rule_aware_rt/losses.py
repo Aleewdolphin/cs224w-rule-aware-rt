@@ -608,10 +608,26 @@ def rule_links_by_issue(
     return out
 
 
+# The relations notebook 03 mines rules from. A template is these names joined by " & " or " . ", each
+# optionally ending in "^-1". Used to tell a misspelt template from one an experiment view already removed.
+RULE_RELATIONS = frozenset({"calls", "overrides", "sameClass", "sameFile", "cochange", "cochangeOften", "usesClass"})
+
+
+def _template_relations(template: str) -> set[str]:
+    parts = template.replace(" . ", " & ").split(" & ")
+    return {p.strip().removesuffix("^-1") for p in parts}
+
+
 def _filter_rule_links(rule_links: pd.DataFrame, rules: pd.DataFrame, config: LossConfig) -> pd.DataFrame:
-    """Apply the config's template exclusions and minimum confidence."""
+    """Apply the config's template exclusions and minimum confidence.
+
+    Excluding a template the rules table does not hold is allowed when it is a well-formed template: an
+    experiment view (runs.apply_view, e.g. rule_min_conf 0.11) may already have removed it. A name built from
+    unknown relations (a typo such as "sameclass") still raises.
+    """
     known = set(rules.template)
-    unknown = set(config.rule_exclude_templates) - known
+    vocabulary = RULE_RELATIONS.union(*(_template_relations(t) for t in known))
+    unknown = {t for t in set(config.rule_exclude_templates) - known if not _template_relations(t) <= vocabulary}
     if unknown:
         raise ValueError(f"unknown rule templates {sorted(unknown)}; the rules table has {sorted(known)}")
     rows = rule_links[rule_links.confidence >= config.rule_min_confidence]

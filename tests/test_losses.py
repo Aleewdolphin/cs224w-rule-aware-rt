@@ -450,6 +450,17 @@ class TestRuleLinksGlue:
             rule_links_for_issue(make_links([(7, 100, 200, 0)]), RULES, 7, [100, 200],
                                  RT_WITH_RULES.replace(rule_exclude_templates=("sameclass",)))
 
+    def test_excluded_template_already_removed_by_the_view_is_fine(self):
+        # A view at rule_min_conf 0.11 drops sameClass (confidence 0.103) before the loss sees the tables;
+        # RT_WITH_RULES still excludes it. That raised "unknown rule templates" on the real dev6 build.
+        rules = RULES[RULES.template != "sameClass"]
+        links = make_links([(7, 100, 200, 0), (7, 200, 100, 1)])
+        by_issue = rule_links_by_issue(links, rules, pd.DataFrame({"candidate_id": [1, 2], "issue_id": [7, 7],
+                                                                    "function_id": [100, 200]}), RT_WITH_RULES)
+        assert len(by_issue[7][0]) == 2
+        with pytest.raises(ValueError, match="sameclass"):
+            rule_links_for_issue(links, rules, 7, [100, 200], RT_WITH_RULES.replace(rule_exclude_templates=("sameclass",)))
+
     def test_duplicate_candidate_ids_raise(self):
         with pytest.raises(ValueError):
             rule_links_for_issue(make_links([(7, 100, 200, 0)]), RULES, 7, [100, 100, 200], RT_WITH_RULES)
