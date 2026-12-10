@@ -1,0 +1,11 @@
+# R0 (the plain arm of dev6_rules) again with seeds 1 and 2, so E08 is compared over the same seeds.
+# Same recipe and dataset as dev6_rules; only the seeds differ.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}, sheet_id: R0, round: R0}
+  seed: [1, 2]
+baseline_arm: plain
+outcome:                     # filled in after evaluation
