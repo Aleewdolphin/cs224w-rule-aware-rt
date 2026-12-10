@@ -9,7 +9,7 @@ The notebook runs in two ways, chosen by `EXPERIMENT` in its first code cell:
   those cells is the line `if EXPERIMENT is None:` above them (and the indentation that goes with it).
 * `EXPERIMENT = "<name>"` (experiment mode, pipeline pull request): the notebook reads experiments/<name>.yaml
   from a clone of the repository, runs every run of its grid that is not finished yet, and writes one run folder
-  per run to CS224W/runs/ on Drive. See notes/pipeline.md.
+  per run to CS224W/runs_rounds/ on Drive. See notes/pipeline.md.
 
 The experiment loop is built from the same code fragments as the legacy cells (PREPROCESS, TRAIN, SCORE below), so
 both ways train and score with the same code.
@@ -76,7 +76,7 @@ md(r"""
 
 **The old way (nothing changes):** leave `EXPERIMENT = None` and use the notebook as before (`VARIANT` and `DATASET` in section 2).
 
-**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs/<run_id>/`. Training files stay on Colab's disk unless the experiment file says otherwise. It writes no metrics; `05_evaluate.ipynb` computes them. Run all again after a disconnect: finished runs are skipped and an unfinished one is trained again (it resumes only with `resume_on_drive: true`). Steps for people: `notes/pipeline.md`.
+**Experiment mode:** set `EXPERIMENT` to the name of a file in `experiments/` on your branch, and `BRANCH` to that branch. The notebook then clones the branch, reads the experiment file, and for every run of its grid that is not finished yet: puts the dataset together from `CS224W/builds/` on Drive, trains, scores every candidate, and saves a run folder `CS224W/runs_rounds/<run_id>/` (with its validation scores in `run.json`), then rebuilds `CS224W/runs_rounds/results.csv` and prints the line to paste into the team sheet. Training files stay on Colab's disk unless the experiment file says otherwise. The saved scores are validation numbers only, for the sheet; the paired test and anything on test come from `05_evaluate.ipynb`. `SHARD = "0/2"` runs the 1st, 3rd, ... run of the grid (arms in file order, then seeds), so for an experiment with two arms and one seed it runs the first arm only. Run all again after a disconnect: finished runs are skipped and an unfinished one is trained again (it resumes only with `resume_on_drive: true`). Steps for people: `notes/pipeline.md`.
 
 One-time setup for experiment mode: a GitHub token that can read this repository (a classic token with the `repo` scope, unless you own the repository) saved in Colab's Secrets (the key icon on the left) as `GH_TOKEN`, with notebook access switched on; and the shared `CS224W` folder added to your Drive as a shortcut.
 """)
@@ -151,7 +151,7 @@ if EXPERIMENT is not None:
     for _mod in [m for m in sys.modules if m.split(".")[0] == "rule_aware_rt"]:
         del sys.modules[_mod]
     sys.path.insert(0, str(REPO_DIR))
-    from rule_aware_rt import evaluation, runs
+    from rule_aware_rt import evaluation, ledger, runs
 
     if IN_COLAB:
         from google.colab import drive
@@ -525,6 +525,11 @@ __SCORE_DEFS__
             raise
         finally:
             os.link = REAL_LINK   # else the next run's fragment would wrap its own wrapper and recurse forever
+        try:   # the run is saved; the ledger is derived from the run folders, so a failure here loses nothing
+            print(ledger.after_run(DRIVE, RUN_ID))
+        except Exception as err:
+            print(f"WARNING: {runs.LEDGER_FILE} not rebuilt ({type(err).__name__}: {err}). The run is saved; "
+                  "on a laptop: python scripts/evaluate.py --ledger")
         STATE = runs.todo(EXP, GIT, DRIVE, SHARD, claim=CLAIM)
         print(STATE["line"])
 """.replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN__", inside(EXP_TRAIN, 4))
