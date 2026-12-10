@@ -1,0 +1,19 @@
+# Context diet, step 2 of 2: fine-tuned plain RT on the full database vs with untouched copies collapsed.
+# 6 runs (2 arms x 3 seeds), about 1 to 1.5 hours each on an A100. Strategies sheet: E10.
+description: >
+  Question: does fine-tuned RT rank better when untouched version copies are removed from the database?
+  Factor: view.versions (all vs changed). Same data, budget (960 steps, as the Nov six-repo runs), seeds and
+  checkpoint selection (validation Recall@10) in both arms.
+  Hypothesis: changed > all on validation Recall@10 (micro over issues).
+  Decision (protocol section 5): adopt versions: changed for every later RT experiment if the paired 95% interval
+  of validation Recall@10 excludes 0 and it leads in at least 2 of 3 seeds. If it does, the next step is the
+  rule-guided pruning curve (keep links by rule confidence vs a random cut of the same size).
+dataset: dev6
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_r10, eval_seed: 0}
+grid:
+  arm:
+    all: {view: {tables: plain}}
+    changed: {view: {tables: plain, versions: changed}}
+  seed: [0, 1, 2]
+baseline_arm: all
+outcome:

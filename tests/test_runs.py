@@ -194,7 +194,6 @@ def test_grid_expands_arms_then_seeds_and_shards_split_it(world):
 @pytest.mark.parametrize("changes, message", [
     ({"cache": True}, "cache: true"),
     ({"model": {"init": "run:exp__plain__s0__ab12cd3"}}, "re-scoring"),
-    ({"model": {"init": "rt-j", "train": False, "steps": 10}}, "zero-shot"),
 ])
 def test_switches_that_are_not_switched_on_are_refused(world, changes, message):
     name = write_experiment(world, "later", **changes)
@@ -462,7 +461,7 @@ def test_every_committed_experiment_that_trains_names_its_selection():
     root = Path(__file__).resolve().parents[1]
     for path in sorted((root / "experiments").glob("*.yaml")):
         model = (yaml.safe_load(path.read_text()) or {}).get("model") or {}
-        if model.get("init", "rt-j") != "stub":
+        if model.get("init", "rt-j") != "stub" and model.get("train", True):
             assert "select_by" in model, f"{path.name} trains RT but does not name select_by"
 
 
@@ -527,3 +526,19 @@ def test_training_space_counts_every_check_when_all_are_kept():
     assert runs.training_space_gb(total_steps=960, eval_freq=40, select_by="val_auroc") == runs.LOW_SPACE_GB
     need = runs.training_space_gb(total_steps=960, eval_freq=40, select_by="val_r10")
     assert need == pytest.approx(runs.LOW_SPACE_GB + 25 * 2 * runs.CHECKPOINT_GB)
+
+
+def test_a_zero_shot_run_needs_no_training_budget(world):
+    """`train: false`: RT-J as released, scored on the run's view (the context-diet experiment's first step)."""
+    exp = runs.load_experiment(write_experiment(world, "zs", model={"init": "rt-j", "train": False}), world["root"])
+    assert exp["model"]["train"] is False and exp["model"]["steps"] is None and exp["model"]["passes"] is None
+
+
+def test_plain_views_may_collapse_versions_and_nothing_else(world):
+    arms = {"all": {"view": {"tables": "plain"}}, "changed": {"view": {"tables": "plain", "versions": "changed"}}}
+    ok = write_experiment(world, "diet", grid={"arm": arms}, baseline_arm="all")
+    assert runs.load_experiment(ok, world["root"])["grid"]["arm"]["changed"]["view"]["versions"] == "changed"
+    some = {"x": {"view": {"tables": "plain", "versions": "some"}}}
+    bad = write_experiment(world, "diet_bad", grid={"arm": some}, baseline_arm="x")
+    with pytest.raises(PipelineError, match="versions must be one of all, changed"):
+        runs.load_experiment(bad, world["root"])

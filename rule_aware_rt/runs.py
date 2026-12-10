@@ -8,6 +8,7 @@ Read `notes/pipeline.md` first; this file is the code behind it. Nothing here tr
     WRITING        drive_write                                        the ONLY function that writes to Drive
     EXPERIMENTS    load_experiment, expand_grid, todo                 the experiment file and its list of runs
     DATASETS       load_dataset, check_dataset, assemble_dataset      exports + rule build + view -> folder for RT
+                   collapse_versions                                  view `versions: changed`: untouched copies go
     RUNS           start_run, save_run, list_runs, candidate_frame    the run folder: run.json, per_candidate.parquet
                    keep_checkpoint, clear_checkpoints                 training files are deleted once a run is done
                    drive_space_line, training_space_gb                free-space warning when training on Drive
@@ -294,7 +295,9 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_r10", "eval_seed": 0}
 SELECT_BY = ("val_r10", "val_auroc")   # val_r10: the team's choice (notes/experiment_protocol.md); val_auroc: RT's own
-VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes"}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "versions"}
+# all: every version notebook 01 wrote; changed: untouched copies collapsed (collapse_versions)
+VERSIONS = ("all", "changed")
 # Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
 #   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
@@ -333,14 +336,12 @@ def load_experiment(name: str, root: Path) -> dict:
         raise PipelineError(f"experiments/{name}.yaml: `init: run:<run_id>` (re-scoring) is {NOT_AVAILABLE}")
     if model["init"] not in ("rt-j", "stub"):
         raise PipelineError(f"experiments/{name}.yaml: model.init must be rt-j or stub, not {model['init']!r}")
-    if not stub and not model["train"]:
-        raise PipelineError(f"experiments/{name}.yaml: `train: false` (zero-shot as its own run) is {NOT_AVAILABLE}")
     if model["select_by"] not in SELECT_BY:
         raise PipelineError(f"experiments/{name}.yaml: model.select_by must be one of {', '.join(SELECT_BY)}, "
                             f"not {model['select_by']!r}")
     if exp["smoke"]:
         model["ctx"], model["steps"], model["passes"] = SMOKE["ctx"], SMOKE["steps"], None
-    if not stub and model["steps"] is None and model["passes"] is None:
+    if not stub and model["train"] and model["steps"] is None and model["passes"] is None:
         raise PipelineError(f"experiments/{name}.yaml: give model.steps (or model.passes)")
 
     grid = exp["grid"]
@@ -354,8 +355,11 @@ def load_experiment(name: str, root: Path) -> dict:
         if set(cfg or {}) - {"view"} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...])")
-        if view["tables"] == "plain" and len(view) > 1:
+        if view["tables"] == "plain" and set(view) - {"tables", "versions"}:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings")
+        if view.get("versions", "all") not in VERSIONS:
+            raise PipelineError(f"experiments/{name}.yaml, arm {arm}: "
+                                f"view.versions must be one of {', '.join(VERSIONS)}")
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
         raise PipelineError(f"experiments/{name}.yaml: grid.seed must be a list of different whole numbers")
     exp["grid"] = {"arm": {a: {"view": dict(c["view"])} for a, c in arms.items()}, "seed": list(seeds)}
@@ -498,13 +502,14 @@ def dataset_builds(dataset: dict, drive: Path) -> tuple[dict[str, Path], Path | 
 
 def view_label(view: dict, manifest: dict | None = None) -> str:
     """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`."""
+    suffix = "+changed" if view.get("versions", "all") == "changed" else ""
     if view["tables"] == "plain":
-        return "plain"
+        return "plain" + suffix
     conf = view.get("rule_min_conf")
     if conf is None and manifest is not None:
         conf = manifest["chosen"]["min_std_confidence"]
     shapes = view.get("rule_shapes")
-    return f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
+    return f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "") + suffix
 
 
 def apply_view(rules, links, view: dict, manifest: dict):
@@ -529,6 +534,137 @@ def apply_view(rules, links, view: dict, manifest: dict):
         links["rule_id"] = links.rule_id.map(new_id).astype("Int64")
         rules["rule_id"] = list(new_id.values())
     return rules, links
+
+
+# ---- the `versions: changed` view ------------------------------------------------------------------------------
+# GREPO writes a new row for every file, class and function a commit touches, even when its code did not change:
+# 81% of twine's function rows are such copies. They fill RT's context with duplicates. The view keeps a version only
+# when it differs from the one before it (same lineage), and points every reference at the version kept, which is
+# the same code dated earlier, so nothing refers to the future and no code is lost. What goes: the fact that a commit
+# touched a file without changing the function. Repeated structural facts (a call, an instantiation, an inheritance
+# between the same kept rows) keep the time they first held; co-change rows are events, one per commit, and stay.
+
+ORIGINAL_CANDIDATES = "candidates_export_ids.parquet"   # beside db/: candidate_id -> the export's own function_id
+COLLAPSED_MARK = "versions_collapsed.json"
+_SAME = {"files": ["path", "is_python", "is_test"], "classes": ["name", "code", "file_id"],
+         "functions": ["name", "signature", "code", "is_test", "file_id", "class_id"]}
+_FACTS = {"calls": ["caller_id", "callee_id"], "instantiates": ["function_id", "class_id"],
+          "inherits": ["class_id", "parent_class_id"]}
+
+
+def _remap(col, mapping: dict):
+    """A foreign-key column with every id replaced by its kept version; missing values stay missing."""
+    import pandas as pd
+
+    out = col.map(lambda v: v if pd.isna(v) else mapping[int(v)])
+    return out.astype(col.dtype) if col.notna().all() or str(col.dtype).startswith("Int") else out.astype("float64")
+
+
+def _kept_versions(df, pkey: str, same: list[str]) -> dict[int, int]:
+    """id -> id of the version kept: a row equal (on `same`) to the row it follows folds into that row's kept one."""
+    import pandas as pd
+
+    rows = df.set_index(pkey)
+    key = {i: tuple(None if pd.isna(v) else v for v in vals)
+           for i, vals in zip(rows.index, rows[same].itertuples(index=False), strict=True)}
+    prev = rows.previous_version_id
+    kept: dict[int, int] = {}
+
+    def resolve(i: int) -> int:
+        chain = []
+        while i not in kept:
+            p = prev[i]
+            if pd.isna(p) or key[int(p)] != key[i]:
+                kept[i] = i
+                break
+            chain.append(i)
+            i = int(p)
+        for j in chain:
+            kept[j] = kept[i]
+        return kept[chain[0]] if chain else kept[i]
+
+    for i in rows.index:
+        resolve(int(i))
+    return kept
+
+
+def _renumber(kept: dict[int, int]) -> dict[int, int]:
+    """export id -> new id: kept versions numbered 0..n-1 in export order; a folded row gets its kept one's number."""
+    new = {k: n for n, k in enumerate(sorted(set(kept.values())))}
+    return {i: new[k] for i, k in kept.items()}
+
+
+def collapse_versions(folder: Path) -> dict[str, tuple[int, int]]:
+    """Apply the `versions: changed` view to one assembled export, in place. Returns {table: (rows before, after)}."""
+    import pandas as pd
+
+    folder, db = Path(folder), Path(folder) / "db"
+    if (folder / COLLAPSED_MARK).exists():
+        raise PipelineError(f"{folder.name}: versions are already collapsed")
+    t = {name: pd.read_parquet(db / f"{name}.parquet") for name in
+         ("files", "classes", "functions", "calls", "instantiates", "inherits", "cochange", "candidates")}
+    counted = ("files", "classes", "functions", "calls", "instantiates", "inherits", "cochange")
+    counts = {name: len(t[name]) for name in counted}
+    t["candidates"][["candidate_id", "function_id"]].to_parquet(folder / ORIGINAL_CANDIDATES, index=False)
+
+    # which version each row folds into (export ids); a class or function compares its file and class as kept
+    keep_file = _kept_versions(t["files"], "file_id", _SAME["files"])
+    cls = t["classes"].assign(file_id=_remap(t["classes"].file_id, keep_file))
+    keep_class = _kept_versions(cls, "class_id", _SAME["classes"])
+    fns = t["functions"].assign(file_id=_remap(t["functions"].file_id, keep_file),
+                                class_id=_remap(t["functions"].class_id, keep_class))
+    keep_fn = _kept_versions(fns, "function_id", _SAME["functions"])
+    # RT's preprocessing reads a primary key as the row's position, so the rows kept are renumbered 0..n-1 (in their
+    # export order, which is time order) and every reference goes straight to the new number
+    file_new, class_new, fn_new = _renumber(keep_file), _renumber(keep_class), _renumber(keep_fn)
+    for name, pkey, new in (("files", "file_id", file_new), ("classes", "class_id", class_new),
+                            ("functions", "function_id", fn_new)):
+        df = t[name]
+        kept_rows = df[pkey].map(lambda i, k={"files": keep_file, "classes": keep_class, "functions": keep_fn}[name]:
+                                 k[int(i)] == int(i))
+        df = df[kept_rows].copy()
+        df[pkey] = df[pkey].map(lambda i, m=new: m[int(i)]).astype(t[name][pkey].dtype)
+        df["previous_version_id"] = _remap(df.previous_version_id, new)
+        t[name] = df.sort_values(pkey, kind="stable").reset_index(drop=True)
+    t["classes"]["file_id"] = _remap(t["classes"].file_id, file_new)
+    fn = t["functions"]
+    fn["file_id"], fn["class_id"] = _remap(fn.file_id, file_new), _remap(fn.class_id, class_new)
+    fn["parent_function_id"] = _remap(fn.parent_function_id, fn_new)
+
+    target = {"caller_id": fn_new, "callee_id": fn_new, "function_id": fn_new, "other_function_id": fn_new,
+              "class_id": class_new, "parent_class_id": class_new}
+    for name, pair in _FACTS.items():
+        df = t[name].copy()
+        for col in pair:
+            df[col] = _remap(df[col], target[col])
+        t[name] = df.sort_values("time", kind="stable").drop_duplicates(pair, keep="first").reset_index(drop=True)
+    co = t["cochange"].copy()
+    for col in ("function_id", "other_function_id"):
+        co[col] = _remap(co[col], fn_new)
+    t["cochange"] = co.drop_duplicates(["function_id", "other_function_id", "time"]).reset_index(drop=True)
+    t["candidates"]["function_id"] = _remap(t["candidates"].function_id, fn_new)
+
+    for name, df in t.items():
+        df.to_parquet(db / f"{name}.parquet", index=False)
+    if (db / "rule_links.parquet").exists():
+        links = pd.read_parquet(db / "rule_links.parquet")
+        for col in ("function_id", "other_function_id"):
+            links[col] = _remap(links[col], fn_new)
+        links.drop_duplicates().reset_index(drop=True).to_parquet(db / "rule_links.parquet", index=False)
+    for task_file in sorted((folder / "tasks" / "issue-functions").glob("*.parquet")):
+        task = pd.read_parquet(task_file)
+        task["function_id"] = task.function_id.map(lambda ids: sorted({fn_new[int(i)] for i in ids}))
+        task.to_parquet(task_file, index=False)
+    if (folder / "function_end.parquet").exists():
+        end = pd.read_parquet(folder / "function_end.parquet")
+        end["function_id"] = end.function_id.map(lambda i: fn_new[int(i)])
+        alive = end.groupby("function_id").valid_to.apply(lambda v: v.isna().any())
+        last = end.groupby("function_id").valid_to.max()
+        last[alive] = pd.NaT
+        last.rename("valid_to").reset_index().to_parquet(folder / "function_end.parquet", index=False)
+    out = {name: (counts[name], len(t[name])) for name in counts}
+    (folder / COLLAPSED_MARK).write_text(json.dumps(out, indent=2) + "\n")
+    return out
 
 
 def _apply_smoke(folder: Path) -> None:
@@ -584,6 +720,8 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
             man["tables"].update(json.loads(json.dumps(RULE_TABLES)))
             (out / "manifest.yaml").write_text(yaml.safe_dump(man, sort_keys=False))
             counts[repo] = {"rules": len(rules), "rule_links": len(links)}
+        if view.get("versions", "all") == "changed":
+            counts.setdefault(repo, {}).update({t: after for t, (_, after) in collapse_versions(out).items()})
         if smoke:
             _apply_smoke(out)
     label = view_label(view, manifest)
@@ -617,6 +755,9 @@ def candidate_frame(data_dir: Path, repo: str, tier: str) -> "pd.DataFrame":  # 
     task = pd.concat([pd.read_parquet(d / "tasks" / "candidate-changed" / f"{s}.parquet").assign(split=s) for s in splits],
                      ignore_index=True)
     cands = pd.read_parquet(d / "db" / "candidates.parquet")[["candidate_id", "issue_id", "function_id", "text_rank"]]
+    if (d / ORIGINAL_CANDIDATES).exists():   # a collapsed view: report the export's own function ids, like other runs
+        original = pd.read_parquet(d / ORIGINAL_CANDIDATES).set_index("candidate_id").function_id
+        cands["function_id"] = cands.candidate_id.map(original)
     n_gold = pd.read_parquet(d / "eval_issue_gold.parquet").set_index("issue_id").n_gold
     df = task.merge(cands, on="candidate_id", how="left", validate="one_to_one")
     return pd.DataFrame({

@@ -41,7 +41,7 @@ Three rules make it safe for three people on three branches:
 | pool | the repositories whose **training** fixes the rules are mined on (`configs/pools.yaml`) |
 | rule build | the rules mined on one pool, plus the rule links for every repository of a dataset. Name: `<pool>_<date>_<commit>` |
 | dataset | a list in git: which export of each repository, and which rule build (`datasets/<name>.yaml`) |
-| view | how one arm of an experiment sees a dataset: `plain` (no rule tables) or `rules` at or above a confidence |
+| view | how one arm of an experiment sees a dataset: `plain` (no rule tables) or `rules` at or above a confidence; either with `versions: changed` (untouched version copies collapsed) |
 | run | one training + scoring (or one baseline). Name: `<experiment>__<arm>__s<seed>__<commit>` |
 | fingerprint | a hash of a repository's validation and test candidates. Same fingerprint = same shortlist and split = comparable |
 | familiar / unseen | a repository we train on (time split 80/10/10) / one we never train, mine or tune on |
@@ -109,6 +109,7 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
      arm:
        plain: {view: {tables: plain}}
        rules: {view: {tables: rules, rule_min_conf: 0.1}}   # optional: rule_shapes: [one link, chain, parallel]
+       # any view may add  versions: changed  (see "Version copies" below)
      seed: [0]
    baseline_arm: plain
    outcome:                     # fill in after evaluation
@@ -131,6 +132,10 @@ Each run writes `CS224W/runs/<run_id>/`: `run.json` (settings, dataset, branch, 
 **Drive space.** Training files (a resume file and several copies of the weights, about 2 GB a run) stay on Colab's disk and are deleted when the run is saved, so a run costs a few MB of Drive. The price: Colab's disk is wiped when a session ends, so a run cut off by a disconnect is trained again from the start. Two optional lines in the experiment file change this. `keep_checkpoint: true` copies the selected checkpoint, `best_clf.safetensors` (about 160 MB), into the run folder; nothing reads it today, so ask for it only for a model you will reuse. `resume_on_drive: true` trains inside the run folder on Drive so that a disconnected run resumes; it needs about 5 GB free while a run trains, because files the trainer replaces go to the Drive trash and still count. The notebook then prints `Drive free space: ... GB` before each run, and deletes the training files from Drive when the run is saved. Empty the Drive trash after such a batch. If Drive fills up, files stop uploading without an error: the notebook says `status done` but the run folder on Drive stays `running`.
 
 **No GPU needed to test your experiment file:** set `model: {init: stub}`. Scores then come from a hash, everything else is the real path, and it runs on a laptop in seconds (`experiments/stub_smoke.yaml`).
+
+**Version copies (`versions: changed`).** GREPO writes a new row for every function, class and file a commit touches, even when its code did not change. With `versions: changed` in a view, the run's copy of each export keeps a version only when it differs from the one before it, renumbers the rows kept, and points every reference at the version kept (the same code, dated earlier, so nothing refers to the future). Repeated facts (a call, an instantiation, an inheritance between the same rows) keep the time they first held; co-change rows are one per commit and all stay. The candidates, labels and fingerprint do not change, so runs with and without it are compared directly, and `per_candidate.parquet` keeps the export's own function ids. On twine: 9,997 function rows become 3,346, and 20,145 entity and link rows become 8,525. `experiments/context_diet*.yaml` uses it.
+
+**Zero-shot runs (`train: false`).** `model: {init: rt-j, train: false, ctx: 1024, eval_seed: 0}` scores RT-J as released on the run's view: no training, no checkpoint, no budget. `experiments/context_diet_zeroshot.yaml` is one.
 
 ## 4. Evaluate (no GPU)
 
@@ -196,7 +201,6 @@ These are in the file format but refused with "not available yet". Each is switc
 | several tabs sharing one to-do list | `CLAIM = True` in notebook 04 |
 | a preprocessing cache on Drive | `cache: true` |
 | re-scoring a finished run | `init: run:<run_id>`, `train: false` |
-| zero-shot as its own run | `init: rt-j`, `train: false` |
 
 Also later: tiers and unseen repositories from `configs/repos.yaml`, promoting a run to the reported result (`results/current.yaml`), and the report tables in notebook 05.
 

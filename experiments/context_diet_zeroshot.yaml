@@ -1,0 +1,18 @@
+# Context diet, step 1 of 2 (no training, about 30 to 60 minutes on an L4 or A100 for both arms).
+# Strategies sheet: E10. Protocol: notes/experiment_protocol.md.
+description: >
+  Question: does RT-J score better when untouched copies of functions, classes and files are removed from the
+  database it reads (on twine the view keeps 3,346 of 9,997 function rows and 8,525 of 20,145 entity and link rows)?
+  Factor: view.versions (all vs changed); everything else equal, RT-J as released, no training.
+  Hypothesis: changed >= all on validation Recall@10, because the 1024-cell context holds fewer duplicates.
+  Decision: a cheap signal, not a claim. Any clear move on validation (either way) means context composition
+  matters, so run context_diet (step 2). No move: still run step 2, since training may use the context differently.
+dataset: dev6
+model: {init: rt-j, train: false, ctx: 1024, eval_seed: 0}
+grid:
+  arm:
+    all: {view: {tables: plain}}
+    changed: {view: {tables: plain, versions: changed}}
+  seed: [0]
+baseline_arm: all
+outcome:

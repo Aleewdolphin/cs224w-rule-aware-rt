@@ -440,7 +440,7 @@ EXP_SCORE_DEFS = swap(SCORE_DEFS, "shuffle_seed=0, context_seed=0,", "shuffle_se
 md(r"""
 ## Experiment mode: every run of the experiment
 
-Skipped the old way. For each run that is not finished: cell "data" (put the dataset together and apply the run's view), "train" (the same call as section 4, with the experiment's context size, steps and seed; skipped for the stub model), "select" (with `select_by: val_r10`, the default: RT's trainer keeps every check and runs the whole budget, then every weight-averaged check is scored on the validation issues and the one with the best Recall@10 is used, a tie going to the earlier check; the table of checks goes into `run.json`, with `best_at_end` when the last check won), "score + save" (a score for every validation and test candidate, saved with `run.json`). Then the next run, until the list is empty. Validation Recall@K is printed for direction only; the numbers to report come from `05_evaluate.ipynb`.
+Skipped the old way. For each run that is not finished: cell "data" (put the dataset together and apply the run's view), "train" (the same call as section 4, with the experiment's context size, steps and seed; skipped for the stub model and for `train: false`, which scores RT-J as released), "select" (with `select_by: val_r10`, the default: RT's trainer keeps every check and runs the whole budget, then every weight-averaged check is scored on the validation issues and the one with the best Recall@10 is used, a tie going to the earlier check; the table of checks goes into `run.json`, with `best_at_end` when the last check won), "score + save" (a score for every validation and test candidate, saved with `run.json`). Then the next run, until the list is empty. Validation Recall@K is printed for direction only; the numbers to report come from `05_evaluate.ipynb`.
 """)
 
 code(r"""
@@ -485,22 +485,26 @@ if EXPERIMENT is not None:
                 CTX, EVAL_SEED = EXP["model"]["ctx"], EXP["model"]["eval_seed"]
                 PRE = str(SCRATCH / "rt_pre" / (f"{DS['name']}_{INFO['view']}" + ("_smoke" if EXP["smoke"] else "")).replace(">=", "-ge-").replace("[", "-").replace("]", "").replace("+", "-"))
 __PREPROCESS__
-                TRAIN_ROWS = int(sum(len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed" / "train.parquet")) for r in TRAIN_REPOS))
-                TOTAL_STEPS = EXP["model"]["steps"] or max(1, round(EXP["model"]["passes"] * TRAIN_ROWS / 256))
-                EVAL_FREQ = min(40, max(1, TOTAL_STEPS // 2))
-                SELECT_BY = EXP["model"]["select_by"]
-                # RT's trainer selects and stops early only by AUROC. For val_r10 it keeps every check instead
-                # (keep_all_ckpts below) and runs the whole budget; the check is chosen after training ("select").
-                PATIENCE = None if SELECT_BY == "val_r10" else min(240, TOTAL_STEPS)
-                TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
-                # RT's trainer saves and resumes here: this machine's disk (gone when the session ends), or the run folder on Drive
-                OUT_ROOT = str((runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID) / "checkpoints")
-                if RESUME_ON_DRIVE:   # a full Drive stops uploading without an error, so say it before training
-                    NEED_GB = runs.training_space_gb(TOTAL_STEPS, EVAL_FREQ, SELECT_BY)
-                    print(runs.drive_space_line(DRIVE, need_gb=NEED_GB))
-__TRAIN__
-                say(f"trained {TOTAL_STEPS} steps at context {CTX} in {TRAIN_MINUTES:.0f} minutes")
-                runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
+                SELECT_BY = EXP["model"]["select_by"] if EXP["model"]["train"] else None
+                if EXP["model"]["train"]:
+                    TRAIN_ROWS = int(sum(len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed"
+                                                             / "train.parquet")) for r in TRAIN_REPOS))
+                    TOTAL_STEPS = EXP["model"]["steps"] or max(1, round(EXP["model"]["passes"] * TRAIN_ROWS / 256))
+                    EVAL_FREQ = min(40, max(1, TOTAL_STEPS // 2))
+                    # RT's trainer selects and stops early only by AUROC. For val_r10 it keeps every check instead
+                    # (keep_all_ckpts below) and runs the whole budget; the check is chosen after training ("select").
+                    PATIENCE = None if SELECT_BY == "val_r10" else min(240, TOTAL_STEPS)
+                    TOKENS_PER_GPU = 2**17 if GPU_GB > 60 else 2**16 if GPU_GB > 30 else 2**15
+                    # RT's trainer saves and resumes here: this machine's disk (gone when the session ends),
+                    # or the run folder on Drive
+                    OUT_ROOT = str((runs.run_dir(DRIVE, RUN_ID) if RESUME_ON_DRIVE else SCRATCH / "rt_ckpts" / RUN_ID)
+                                   / "checkpoints")
+                    if RESUME_ON_DRIVE:   # a full Drive stops uploading without an error, so say it before training
+                        NEED_GB = runs.training_space_gb(TOTAL_STEPS, EVAL_FREQ, SELECT_BY)
+                        print(runs.drive_space_line(DRIVE, need_gb=NEED_GB))
+__TRAIN5__
+                    say(f"trained {TOTAL_STEPS} steps at context {CTX} in {TRAIN_MINUTES:.0f} minutes")
+                    runs.write_log(DRIVE, RUN_ID, "\n".join(LOG) + "\n")
                 t_score = time.time()
 __SCORE_DEFS__
                 # ---- select (select_by: val_r10): score every weight-averaged check on validation, publish the best
@@ -530,8 +534,12 @@ __SCORE_DEFS__
                     say(f"selected by validation Recall@10: step {SELECTION['best_step']} "
                         f"({SELECTION['best_val_r10']:.3f})" + (LAST if SELECTION["best_at_end"] else ""))
                 # ---- score
-__SCORE_LOAD__
-                assert not SELECTION or BEST_STEP == SELECTION["best_step"], "best_clf is not the selected check"
+                if EXP["model"]["train"]:
+__SCORE_LOAD5__
+                    assert not SELECTION or BEST_STEP == SELECTION["best_step"], "best_clf is not the selected check"
+                else:   # train: false, zero-shot: RT-J as released, scored on this run's view
+                    tuned_model, best_path = base_model, None
+                    say("zero-shot: RT-J as released, no training")
                 frames = []
                 for repo in REPOS:
                     frame = runs.candidate_frame(DATA, repo, TIERS[repo])
@@ -539,8 +547,9 @@ __SCORE_LOAD__
                         pred = predict({"score": tuned_model}, repo, split)
                         frames.append(frame[frame.split == split].merge(pred[["candidate_id", "score"]], on="candidate_id", validate="one_to_one"))
                 PER = pd.concat(frames, ignore_index=True)
-                say(f"selected checkpoint: step {BEST_STEP} of {TOTAL_STEPS}")
-                if EXP["keep_checkpoint"] and not RESUME_ON_DRIVE:
+                if EXP["model"]["train"]:
+                    say(f"selected checkpoint: step {BEST_STEP} of {TOTAL_STEPS}")
+                if EXP["keep_checkpoint"] and EXP["model"]["train"] and not RESUME_ON_DRIVE:
                     say(runs.keep_checkpoint(DRIVE, RUN_ID, best_path))
                 del tuned_model
                 torch.cuda.empty_cache()
@@ -553,7 +562,7 @@ __SCORE_LOAD__
                           score_minutes=round((time.time() - t_score) / 60, 1), steps=TOTAL_STEPS,
                           **{"best_step": BEST_STEP, **SELECTION})
             print(f"saved {RUN_ID}, status done")
-            if not STUB:
+            if not STUB and EXP["model"]["train"]:
                 print(runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"]))   # about 2 GB a run, no longer needed
         except BaseException as err:   # also a manual interrupt: the run stays on the to-do list
             runs.fail_run(DRIVE, RECORD, f"{type(err).__name__}: {err}", log="\n".join(LOG) + "\n")
@@ -562,8 +571,8 @@ __SCORE_LOAD__
             os.link = REAL_LINK   # else the next run's fragment would wrap its own wrapper and recurse forever
         STATE = runs.todo(EXP, GIT, DRIVE, SHARD, claim=CLAIM)
         print(STATE["line"])
-""".replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN__", inside(EXP_TRAIN, 4))
-     .replace("__SCORE_LOAD__", inside(SCORE_LOAD, 4)).replace("__SCORE_DEFS__", inside(EXP_SCORE_DEFS, 4)))
+""".replace("__PREPROCESS__", inside(PREPROCESS_BODY, 4)).replace("__TRAIN5__", inside(EXP_TRAIN, 5))
+     .replace("__SCORE_LOAD5__", inside(SCORE_LOAD, 5)).replace("__SCORE_DEFS__", inside(EXP_SCORE_DEFS, 4)))
 
 md(r"""
 ## What to report
