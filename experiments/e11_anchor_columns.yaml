@@ -1,0 +1,20 @@
+# E11 (round R4): does RT rank better when each candidate carries its position relative to the issue's top-10 text
+# hits (its "anchors")? `anchor_columns: true` adds three numbers to each `candidates` row, computed by PyG message
+# passing over the call graph as it stood when the issue was filed, no label read (rule_aware_rt/candidate_columns.py):
+# anchor_hops (call-graph hops to the nearest other top-10 hit, 1..3, 4 = none within 3), anchor_same_file (other
+# top-10 hits in the same file; "file or class" in the sheet, and a class lies in one file) and anchor_best_neighbour
+# (best text score among shortlisted call neighbours).
+#   anchor           plain tables + the three columns.
+#   anchor_shuffled  the same columns permuted within each issue (column_shuffle_seed 0): the control.
+# Compare with R0 (plain tables, validation Recall@10 0.407, seed 0); the sheet's baseline W3 does not exist yet.
+# Runs are numbered arms first (in the order above), then seeds: run 0 anchor, run 1 anchor_shuffled.
+# SHARD "i/n" runs every run k with k % n == i: "0/2", "1/2" gives one run per machine.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    anchor: {view: {tables: plain, anchor_columns: true}, sheet_id: E11, round: R4, baseline: R0}
+    anchor_shuffled: {view: {tables: plain, anchor_columns: true, column_shuffle_seed: 0}, sheet_id: E11, round: R4, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation

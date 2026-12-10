@@ -328,7 +328,12 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
-VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed", "rule_columns"}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed", "rule_columns",
+             "anchor_columns", "past_fixes", "column_shuffle_seed"}
+# anchor_columns: true (optional, E11) adds anchor_hops, anchor_same_file, anchor_best_neighbour to `candidates`;
+# past_fixes: true (optional, E18) adds past_fixes; column_shuffle_seed: <int> permutes those new columns within each
+# issue (the control). All in rule_aware_rt/candidate_columns.py; they need no rule build and work with any `tables`.
+CANDIDATE_COLUMN_KEYS = ("anchor_columns", "past_fixes", "column_shuffle_seed")
 # rule_columns: true (optional, E32) adds rule-evidence columns to `candidates` (rule_aware_rt/rule_columns.py), from
 # the view's rule links after threshold, shapes and shuffle. With `tables: rules` RT gets the rule tables and the
 # columns; with `tables: plain` only the columns (the rule settings then pick the links the columns are built from).
@@ -396,12 +401,13 @@ def load_experiment(name: str, root: Path) -> dict:
         if set(cfg or {}) - {"view", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...], "
-                                "rule_shuffle_seed: 0, rule_columns: true)")
+                                "rule_shuffle_seed: 0, rule_columns: true, anchor_columns: true, past_fixes: true, "
+                                "column_shuffle_seed: 0)")
         try:
             check_shuffle_seed(view)
         except PipelineError as err:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: {err}") from None
-        if view["tables"] == "plain" and len(view) > 1 and not view.get("rule_columns"):
+        if view["tables"] == "plain" and set(view) - {"tables", *CANDIDATE_COLUMN_KEYS} and not view.get("rule_columns"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings "
                                 "(unless `rule_columns: true`)")
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
@@ -588,8 +594,16 @@ def uses_rules(view: dict) -> bool:
 def check_shuffle_seed(view: dict) -> None:
     """`rule_shuffle_seed` must be a whole number >= 0, and only a view that uses rule links can shuffle them.
     Also checks `rule_columns` is true or false."""
-    if "rule_columns" in view and not isinstance(view["rule_columns"], bool):
-        raise PipelineError(f"rule_columns must be true or false, not {view['rule_columns']!r}")
+    for key in ("rule_columns", "anchor_columns", "past_fixes"):
+        if key in view and not isinstance(view[key], bool):
+            raise PipelineError(f"{key} must be true or false, not {view[key]!r}")
+    col_seed = view.get("column_shuffle_seed")
+    if col_seed is not None:
+        if isinstance(col_seed, bool) or not isinstance(col_seed, int) or col_seed < 0:
+            raise PipelineError(f"column_shuffle_seed must be a whole number >= 0, not {col_seed!r}")
+        if not (view.get("anchor_columns") or view.get("past_fixes")):
+            raise PipelineError("column_shuffle_seed permutes the anchor_columns / past_fixes columns, so it needs "
+                                "one of them set to true")
     if view.get("rule_shuffle_seed") is None:
         return
     seed = view["rule_shuffle_seed"]
@@ -601,6 +615,17 @@ def check_shuffle_seed(view: dict) -> None:
 
 
 def view_label(view: dict, manifest: dict | None = None) -> str:
+    """The rule part of the label (below) plus the E11 / E18 columns: `+anchor`, `+pastfix`, `+colshuffle0`."""
+    return _rule_view_label(view, manifest) + candidate_columns_label(view)
+
+
+def candidate_columns_label(view: dict) -> str:
+    """'' for a view without E11 / E18 columns, so every existing label (and preprocessing folder) is unchanged."""
+    return ("+anchor" * bool(view.get("anchor_columns")) + "+pastfix" * bool(view.get("past_fixes"))
+            + (f"+colshuffle{view['column_shuffle_seed']}" if view.get("column_shuffle_seed") is not None else ""))
+
+
+def _rule_view_label(view: dict, manifest: dict | None = None) -> str:
     """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`;
     with rule columns `rules>=0.1[chain]+cols` (tables and columns) or `plain+cols>=0.1[chain]` (columns only).
 
@@ -759,6 +784,10 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
             cands = add_rule_columns(pd.read_parquet(out / "db" / "candidates.parquet"), links)
             cands.to_parquet(out / "db" / "candidates.parquet", index=False)
             counts[repo]["candidates_with_rule_links"] = int((cands.rule_in_links > 0).sum())
+        if view.get("anchor_columns") or view.get("past_fixes"):
+            # reads no validation or test label: past_fixes reads training gold only (rule_aware_rt/candidate_columns.py)
+            from rule_aware_rt.candidate_columns import add_candidate_columns
+            counts.setdefault(repo, {}).update(add_candidate_columns(out, view))
         if smoke:
             _apply_smoke(out)
     label = view_label(view, manifest)
