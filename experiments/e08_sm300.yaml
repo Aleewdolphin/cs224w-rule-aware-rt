@@ -1,0 +1,13 @@
+# E08 (team sheet, "Next experiments"): does a bigger shortlist raise RT's Recall@10? One run per shortlist size,
+# each in its own experiment file because the shortlist is part of the dataset (e08_sm150, e08_sm200, e08_sm300).
+# Shortlist: the top 300 by graph smoothing (chosen over TF-IDF by the Dec 8 laptop gate). Plain RT, no rules.
+# Budget: 2.4 passes, as e08_sm150. About 2 hours on an A100.
+dataset: dev6-sm300
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, passes: 2.4, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}}
+  seed: [0]
+baseline_arm: plain
+outcome:                     # filled in after evaluation
