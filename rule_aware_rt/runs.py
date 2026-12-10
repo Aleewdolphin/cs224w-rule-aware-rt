@@ -3,12 +3,14 @@
 Read `notes/pipeline.md` first; this file is the code behind it. Nothing here trains or scores a model.
 
     WHERE          drive_root, export_zip, rule_zip, run_dir          paths on the shared Drive folder
+                   runs_folder, runs_root                             new runs go to runs_rounds/; runs/ is old history
     NAMES          git_info, build_id, run_id                         ids carry the commit that made them
     FINGERPRINT    export_fingerprint, dataset_fingerprint            "same evaluation issues and shortlist?"
     WRITING        drive_write                                        the ONLY function that writes to Drive
     EXPERIMENTS    load_experiment, expand_grid, todo                 the experiment file and its list of runs
     DATASETS       load_dataset, check_dataset, assemble_dataset      exports + rule build + view -> folder for RT
     RUNS           start_run, save_run, list_runs, candidate_frame    the run folder: run.json, per_candidate.parquet
+                   old_folder_line                                    names runs read from the old runs/ folder
                    keep_checkpoint, clear_checkpoints                 training files are deleted once a run is done
                    drive_space_line                                   free-space warning when training on Drive
     STUB MODEL     stub_scores                                        scores from a hash: tests the pipeline, no GPU
@@ -35,7 +37,13 @@ import yaml
 
 DRIVE_ENV = "CS224W_DRIVE"
 COLAB_DRIVE = "/content/drive/MyDrive/CS224W"
-DRIVE_FOLDERS = ("builds/repos", "builds/rules", "runs", "cache")
+# Where runs go. Every new run (training and baselines) is written to RUNS_FOLDER. The old folder `runs/` holds the
+# runs made before the rounds plan; it is never written again, only read (for comparisons), and every report that
+# uses a run from it says so. `$CS224W_RUNS_FOLDER` names another folder (a test, or a scratch run on a laptop).
+RUNS_FOLDER = "runs_rounds"
+OLD_RUNS_FOLDER = "runs"
+RUNS_FOLDER_ENV = "CS224W_RUNS_FOLDER"
+LEDGER_FILE = "results.csv"   # runs_rounds/results.csv: rebuilt from every run.json there (rule_aware_rt/ledger.py)
 SPLITS = ("train", "val", "test")
 EVAL_SPLITS = ("val", "test")
 PER_CANDIDATE_COLUMNS = ["repo", "tier", "split", "issue_id", "function_id", "score", "label", "n_gold", "tiebreak"]
@@ -83,8 +91,27 @@ def rule_zip(drive: Path, rule_id: str) -> Path:
     return Path(drive) / "builds" / "rules" / f"{rule_id}.zip"
 
 
+def runs_folder() -> str:
+    """The name of the folder new runs go to: `$CS224W_RUNS_FOLDER` if set, else `runs_rounds`."""
+    name = os.environ.get(RUNS_FOLDER_ENV) or RUNS_FOLDER
+    if "/" in name or name in (".", ".."):
+        raise PipelineError(f"${RUNS_FOLDER_ENV} = {name!r}: give a folder name inside the Drive folder, not a path")
+    return name
+
+
+def drive_folders() -> tuple[str, ...]:
+    """The folders the shared Drive folder holds (the old runs/ is not one of them: nothing new goes there)."""
+    return ("builds/repos", "builds/rules", runs_folder(), "cache")
+
+
+def runs_root(drive: Path) -> Path:
+    """`<Drive>/runs_rounds/`: where every new run folder is written."""
+    return Path(drive) / runs_folder()
+
+
 def run_dir(drive: Path, run: str) -> Path:
-    return Path(drive) / "runs" / run
+    """The folder a run is WRITTEN to (always under runs_root). To read runs that may be old, use list_runs."""
+    return runs_root(drive) / run
 
 
 def repo_of_export(export_id: str) -> str:
@@ -191,28 +218,34 @@ def _run_is_done(folder: Path) -> bool:
 
 
 def drive_write(dest: Path, data: bytes | str | None = None, *, src: Path | None = None,
-                replace_in_unfinished_run: bool = False) -> Path:
+                replace_in_unfinished_run: bool = False, rebuilt: bool = False) -> Path:
     """Write one file to the shared Drive. Every script and notebook writes to Drive through this function.
 
     The file is written under a temporary name and then renamed, so nobody ever reads half a file. If `dest`
     already exists the write is REFUSED: builds and runs get new names instead of being overwritten.
 
-    The one exception, `replace_in_unfinished_run=True`: a file inside `runs/<run_id>/` may be replaced while
+    The one exception, `replace_in_unfinished_run=True`: a file inside `runs_rounds/<run_id>/` may be replaced while
     that run's `run.json` does not say `done` (its status and log are updated as it goes). Once a run is done,
-    its folder is frozen like everything else.
+    its folder is frozen like everything else. Files in the old `runs/` folder are never replaced.
+
+    `rebuilt=True` is for `runs_rounds/results.csv` only: the ledger is rebuilt from the run folders every time, so
+    replacing it loses nothing (rule_aware_rt/ledger.py).
 
     Pass the content as `data` (bytes or text) or the path of a local file as `src`.
     """
     dest = Path(dest)
     if (data is None) == (src is None):
         raise ValueError("pass exactly one of data= or src=")
-    if dest.exists():
+    if rebuilt and (dest.name != LEDGER_FILE or dest.parent.name != runs_folder()):
+        raise PipelineError(f"refusing to replace {dest}: only {runs_folder()}/{LEDGER_FILE} is rebuilt in place")
+    if dest.exists() and not rebuilt:
         if not replace_in_unfinished_run:
             raise PipelineError(
                 f"refusing to overwrite {dest}\nNothing on the shared Drive is rewritten: a new build or run gets "
                 "a new name. If this file is the result of a failed attempt, ask before deleting it by hand.")
-        if dest.parent.parent.name != "runs":
-            raise PipelineError(f"refusing to replace {dest}: only files directly inside runs/<run_id>/ may be replaced")
+        if dest.parent.parent.name != runs_folder():
+            raise PipelineError(f"refusing to replace {dest}: only files directly inside {runs_folder()}/<run_id>/ "
+                                "may be replaced")
         if _run_is_done(dest.parent):
             raise PipelineError(f"refusing to change {dest}: run {dest.parent.name} is done, and a done run is frozen")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -224,7 +257,7 @@ def drive_write(dest: Path, data: bytes | str | None = None, *, src: Path | None
             tmp.write_text(data, encoding="utf-8")
         else:
             tmp.write_bytes(data)
-        if replace_in_unfinished_run:
+        if replace_in_unfinished_run or rebuilt:
             os.replace(tmp, dest)
         else:
             try:
@@ -296,6 +329,10 @@ VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes"}
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
 #   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
 CHECKPOINT_SWITCHES = ("keep_checkpoint", "resume_on_drive")
+# Which row of the team's spreadsheet ("Next experiments" tab) a run fills: optional, per experiment or per arm (an
+# arm's value wins). Copied into run.json and the ledger; they change nothing about what a run does.
+#   sheet_id: the row's ID (R0, E28)   round: R0, R2, ...   baseline: a sheet ID (R0) or a run id to compare against
+SHEET_KEYS = ("sheet_id", "round", "baseline")
 
 
 def load_experiment(name: str, root: Path) -> dict:
@@ -308,7 +345,8 @@ def load_experiment(name: str, root: Path) -> dict:
         have = sorted(p.stem for p in (Path(root) / "experiments").glob("*.yaml"))
         raise PipelineError(f"no experiments/{name}.yaml in this checkout. Experiments here: {', '.join(have) or 'none'}")
     exp = yaml.safe_load(path.read_text()) or {}
-    unknown = set(exp) - {"dataset", "smoke", "model", "grid", "baseline_arm", "outcome", "cache", "description", *CHECKPOINT_SWITCHES}
+    unknown = set(exp) - {"dataset", "smoke", "model", "grid", "baseline_arm", "outcome", "cache", "description",
+                          *CHECKPOINT_SWITCHES, *SHEET_KEYS}
     if unknown:
         raise PipelineError(f"experiments/{name}.yaml: unknown keys {sorted(unknown)}")
     for key in ("dataset", "grid"):
@@ -348,7 +386,7 @@ def load_experiment(name: str, root: Path) -> dict:
         raise PipelineError(f"experiments/{name}.yaml: grid may hold only 'arm' and 'seed'")
     for arm, cfg in arms.items():
         view = (cfg or {}).get("view") or {}
-        if set(cfg or {}) - {"view"} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
+        if set(cfg or {}) - {"view", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...])")
         if view["tables"] == "plain" and len(view) > 1:
@@ -356,9 +394,15 @@ def load_experiment(name: str, root: Path) -> dict:
     if not all(isinstance(s, int) for s in seeds) or len(set(seeds)) != len(seeds):
         raise PipelineError(f"experiments/{name}.yaml: grid.seed must be a list of different whole numbers")
     exp["grid"] = {"arm": {a: {"view": dict(c["view"])} for a, c in arms.items()}, "seed": list(seeds)}
+    # kept outside the grid, so config_of (and the config hash) do not change when a sheet row is filled in
+    exp["sheet"] = {a: {k: _sheet_value((c or {}).get(k, exp.get(k))) for k in SHEET_KEYS} for a, c in arms.items()}
     if exp.get("baseline_arm") is not None and exp["baseline_arm"] not in arms:
         raise PipelineError(f"experiments/{name}.yaml: baseline_arm {exp['baseline_arm']!r} is not one of the arms")
     return exp
+
+
+def _sheet_value(value) -> str | None:
+    return None if value is None or str(value).strip() == "" else str(value).strip()
 
 
 def config_of(exp: dict) -> dict:
@@ -416,7 +460,7 @@ def todo(exp: dict, git: dict, drive: Path, shard: str | None = None, claim: boo
     done = sum(r["status"] == "done" for r in runs)
     nxt = next((r for r in runs if r["status"] != "done"), None)
     here = {r["run_id"] for r in runs}
-    elsewhere = sorted(p.name for p in (Path(drive) / "runs").glob(f"{exp['name']}__*")
+    elsewhere = sorted(p.name for p in runs_root(drive).glob(f"{exp['name']}__*")
                        if p.name not in here and p.name.rsplit("__", 1)[-1] != commit_tag(git))
     part = f" (shard {shard})" if n > 1 else ""
     head = f"experiment {exp['name']} @ {commit_tag(git)}{part}: {len(runs)} runs, {done} done"
@@ -663,6 +707,7 @@ def start_run(drive: Path, exp: dict, run: dict, git: dict, dataset: dict, view:
         "start": old["start"] if old else now(), "end": None, "train_minutes": None, "score_minutes": None,
         "best_step": None, "status": "running", "smoke": exp["smoke"], "stub": exp["model"]["init"] == "stub",
         "resumed": (old.get("resumed", 0) + 1) if old else 0,
+        **{k: (exp.get("sheet") or {}).get(run["arm"], {}).get(k) for k in SHEET_KEYS},
     }
     drive_write(folder / "run.json", json.dumps(record, indent=2) + "\n", replace_in_unfinished_run=True)
     return record
@@ -677,8 +722,12 @@ def save_run(drive: Path, record: dict, per_candidate, log: str = "", **final) -
     """Finish a run: write `per_candidate.parquet`, `log.txt`, and the final `run.json` (status `done`).
 
     `per_candidate` must hold PER_CANDIDATE_COLUMNS; other columns are dropped. After this the folder is frozen.
+    run.json gets a `scores` block, the run's headline VALIDATION numbers (evaluation.run_scores), so the ledger and
+    the sheet line need no second scoring pass. Test numbers are not in it: they stay behind notebook 05's rule.
     """
     import io
+
+    from rule_aware_rt import evaluation   # imported here, not at the top: evaluation imports this module
 
     missing = [c for c in PER_CANDIDATE_COLUMNS if c not in per_candidate.columns]
     if missing:
@@ -694,6 +743,8 @@ def save_run(drive: Path, record: dict, per_candidate, log: str = "", **final) -
     drive_write(folder / "per_candidate.parquet", buf.getvalue(), replace_in_unfinished_run=True)
     write_log(drive, record["run_id"], log)
     record = {**record, **final, "end": now(), "status": "done"}
+    record["scores"] = evaluation.run_scores(per_candidate, best_step=record.get("best_step"), steps=record.get("steps"),
+                                             steps_trained=record.get("steps_trained"))
     drive_write(folder / "run.json", json.dumps(record, indent=2) + "\n", replace_in_unfinished_run=True)
     return record
 
@@ -762,11 +813,28 @@ def fail_run(drive: Path, record: dict, error: str, log: str = "") -> None:
                 replace_in_unfinished_run=True)
 
 
-def list_runs(drive: Path, experiment: str | None = None) -> list[dict]:
-    """Every run folder on Drive that has a readable `run.json` (optionally of one experiment), oldest first."""
-    out = []
-    for folder in sorted((Path(drive) / "runs").glob("*")):
-        record = read_run_json(folder)
-        if record and (experiment is None or record["experiment"] == experiment):
-            out.append({**record, "folder": folder})
+def list_runs(drive: Path, experiment: str | None = None, old: bool = True) -> list[dict]:
+    """Every run folder on Drive that has a readable `run.json` (optionally of one experiment), oldest first.
+
+    Reads runs_rounds/ first, then (with `old`, the default) the old runs/ folder, so runs made before the rounds
+    plan (the dev6 baselines, for example) can still be compared against. A run read from the old folder carries
+    `old_folder: True`, and reports name it (`old_folder_line`). A run id found in both folders is taken from runs_rounds/.
+    """
+    roots = [runs_root(drive)] + ([Path(drive) / OLD_RUNS_FOLDER] if old and runs_folder() != OLD_RUNS_FOLDER else [])
+    out, seen = [], set()
+    for k, root in enumerate(roots):
+        for folder in sorted(root.glob("*")):
+            record = read_run_json(folder)
+            if record and record["run_id"] not in seen and (experiment is None or record["experiment"] == experiment):
+                seen.add(record["run_id"])
+                out.append({**record, "folder": folder, "old_folder": k > 0})
     return sorted(out, key=lambda r: (r["start"], r["run_id"]))
+
+
+def old_folder_line(records: list[dict]) -> str:
+    """One line naming the runs read from the old runs/ folder, or "" if there are none. Reports print it."""
+    old = sorted({r["run_id"] for r in records if r.get("old_folder")})
+    if not old:
+        return ""
+    return (f"NOTE: {len(old)} run(s) read from the old folder {OLD_RUNS_FOLDER}/ (history from before the rounds plan; "
+            f"new runs go to {runs_folder()}/): {', '.join(old)}")

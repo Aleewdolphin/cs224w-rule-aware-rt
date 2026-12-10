@@ -327,7 +327,7 @@ def throwaway_drive(name: str, builds_from: Path | None = None) -> Path:
     (read-only use), so runs written during the check never land on the Drive being checked."""
     d = scratch() / name
     shutil.rmtree(d, ignore_errors=True)
-    for folder in runs.DRIVE_FOLDERS:
+    for folder in runs.drive_folders():
         (d / folder).mkdir(parents=True)
     if builds_from is not None:
         shutil.rmtree(d / "builds")
@@ -356,7 +356,7 @@ def a5() -> list[str]:
     d = throwaway_drive("a5_drive", drive())
     env = {"CS224W_DRIVE": str(d), "CS224W_EXPERIMENT": "stub_smoke"}
     text = run_notebook("04_rt_finetune.ipynb", env, tag="_a5_first")
-    folders = sorted(p for p in (d / "runs").iterdir())
+    folders = sorted(p for p in runs.runs_root(d).iterdir() if p.is_dir() and not p.name.startswith("_"))
     need(len(folders) == 2, f"expected two run folders, found {[p.name for p in folders]}")
     need("2 runs, 0 done" in text and text.count("status done") == 2, "the first execution should start at 0 done and save two runs")
     for f in folders:
@@ -374,10 +374,10 @@ def a5() -> list[str]:
     need(record["status"] == "done" and record["resumed"] == 1 and (folders[1] / "per_candidate.parquet").exists(), "the resumed run did not finish")
     out.append(f"a run left `running` is picked up again: resuming {folders[1].name} -> done")
 
-    before = listing(d / "runs")
+    before = listing(runs.runs_root(d))
     text = run_notebook("04_rt_finetune.ipynb", env, tag="_a5_again")
     need("2 runs, 2 done: nothing to do" in text, "the last execution should report 2 runs, 2 done")
-    need(listing(d / "runs") == before, "an execution with nothing to do changed files on Drive")
+    need(listing(runs.runs_root(d)) == before, "an execution with nothing to do changed files on Drive")
     out.append("executed again: `2 runs, 2 done: nothing to do`, no file changed")
 
     res = py("-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_colab_sync.py", ok=False)
@@ -505,7 +505,7 @@ def a7() -> list[str]:
     drive()
     res = py("scripts/check_setup.py", ok=False)
     need(res.returncode == 0, "check_setup.py reports something missing on a complete setup:\n" + res.stdout)
-    for word in ("repo: branch", "Drive: $CS224W_DRIVE", "builds/repos/", "runs/", "builds on Drive:", "dataset dev4:", "dataset dev6:", "ready"):
+    for word in ("repo: branch", "Drive: $CS224W_DRIVE", "builds/repos/", runs.runs_folder() + "/", "builds on Drive:", "dataset dev4:", "dataset dev6:", "ready"):
         need(word in res.stdout, f"check_setup.py does not print `{word}`")
     out += [line for line in res.stdout.splitlines() if line.startswith(("repo:", "builds on Drive", "  dataset", "runs on Drive"))]
     env = {k: v for k, v in os.environ.items() if k != "CS224W_DRIVE"}

@@ -7,6 +7,7 @@ Notebook 04 saves a score for every candidate (`per_candidate.parquet`) and no m
     load          experiment_runs, annotate               the runs of an experiment, with their kind
     guards        banner, visible, comparable             what may be shown, and what may be compared
     numbers       per_issue, recall_table, paired         Recall@1/5/10, micro and macro, paired test
+                  run_scores                              a run's headline validation numbers, saved in its run.json
     record        master_rows, write_master, read_master  results/master/<run_id>.csv
 
 Kinds of run: `stub` and `smoke` (never recorded), `dev` (commit not on main: validation only),
@@ -174,6 +175,30 @@ def micro_macro(issues: pd.DataFrame) -> dict:
     return out
 
 
+def run_scores(per_candidate: pd.DataFrame, best_step=None, steps=None, steps_trained=None) -> dict:
+    """The headline numbers saved in a run's run.json (`scores`): validation of the familiar repositories only.
+
+    Recall@1/5/10 micro and macro (issue_recalls + micro_macro, the same numbers notebook 05 shows), candidate AUROC,
+    and shortlist coverage: the share of the validation issues' changed functions that are in the shortlist at all
+    (labelled candidates / n_gold, summed over issues), the ceiling for any re-ranker. Test numbers are never here.
+    `steps` is the step budget; `steps_trained` is None unless the trainer reported it (early stopping may end sooner).
+    """
+    val = per_candidate[(per_candidate.tier == "familiar") & (per_candidate.split == "val")]
+    out = {"split": "val", "tier": "familiar", "n_issues": 0, "n_repos": 0, "best_step": best_step,
+           "steps": steps, "steps_trained": steps_trained}
+    if not len(val):
+        return out
+    out.update(micro_macro(issue_recalls(val)))
+    gold = val.groupby(["repo", "issue_id"]).agg(found=("label", "sum"), n_gold=("n_gold", "first"))
+    out["auroc"] = auroc(val.score.values, val.label.values)
+    out["shortlist_coverage"] = float(gold.found.sum() / gold.n_gold.sum()) if gold.n_gold.sum() else float("nan")
+    out["n_issues"], out["n_repos"] = int(out["n_issues"]), int(out["n_repos"])
+    for key, value in out.items():
+        if isinstance(value, float):
+            out[key] = None if np.isnan(value) else round(value, 6)
+    return out
+
+
 def recall_table(used: list[dict], show: list[tuple[str, str]] | None = None) -> pd.DataFrame:
     """Recall@1/5/10 per arm, tier and split: micro and macro, mean and standard deviation over seeds.
 
@@ -323,13 +348,15 @@ def read_master(root: Path, results_dir: Path | None = None) -> pd.DataFrame:
 # =====================================================================================================
 
 def all_runs_table(drive: Path, root: Path) -> pd.DataFrame:
-    """Every run on Drive, whatever branch made it. Runs in the same `table` scored the same candidates."""
+    """Every run on Drive, whatever branch made it. Runs in the same `table` scored the same candidates.
+
+    `folder` says where each run was read from: runs_rounds/ (new) or runs/ (the old, read-only history)."""
     rows = [annotate(r, root) for r in runs.list_runs(drive)]
     tables = {fp: i + 1 for i, fp in enumerate(dict.fromkeys(r["fingerprint"] for r in rows))}
     return pd.DataFrame([{"table": tables[r["fingerprint"]], "fingerprint": r["fingerprint"][:8], "dataset": r["dataset"],
                           "run_id": r["run_id"], "branch": r["branch"], "commit": r["commit7"], "kind": r["kind"],
-                          "status": r["status"]} for r in rows],
-                        columns=["table", "fingerprint", "dataset", "run_id", "branch", "commit", "kind", "status"]) \
+                          "status": r["status"], "folder": Path(r["folder"]).parent.name} for r in rows],
+                        columns=["table", "fingerprint", "dataset", "run_id", "branch", "commit", "kind", "status", "folder"]) \
         .sort_values(["table", "run_id"], kind="stable").reset_index(drop=True)
 
 
@@ -342,6 +369,9 @@ def report(experiment: str, drive: Path, root: Path, show: list[tuple[str, str]]
     except PipelineError:
         baseline = used[0]["config"].get("baseline_arm") if used else None
     lines = [banner(used), f"experiment {experiment}: {len(prog)} runs: {progress_line(prog)}", prog.to_string(index=False)]
+    old_line = runs.old_folder_line(used + superseded)
+    if old_line:
+        lines.insert(1, old_line)
     groups, tables, tests = by_fingerprint(used), {}, {}
     for fp, group in groups.items():
         lines.append(f"\ndataset {', '.join(sorted({r['dataset'] for r in group}))}, fingerprint {fp[:8]}, "
@@ -360,4 +390,4 @@ def report(experiment: str, drive: Path, root: Path, show: list[tuple[str, str]]
     if superseded:
         lines.append("earlier runs of the same arm and seed, not used: " + ", ".join(r["run_id"] for r in superseded))
     return {"used": used, "superseded": superseded, "progress": prog, "tables": tables, "paired": tests,
-            "baseline_arm": baseline, "banner": lines[0], "text": "\n".join(lines)}
+            "baseline_arm": baseline, "banner": lines[0], "old_folder_line": old_line, "text": "\n".join(lines)}

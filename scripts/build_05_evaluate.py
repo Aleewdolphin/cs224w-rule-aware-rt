@@ -41,6 +41,8 @@ Notebook 04 saves a score for every candidate and no metrics. This notebook turn
 - `CONFIRM`: every run's commit is on main. Test and unseen repositories are shown too.
 
 Runs whose data has different **fingerprints** (another shortlist or split) are shown in separate tables and are never compared.
+
+**Where runs are read from.** New runs are in `CS224W/runs_rounds/`. Runs made before the rounds plan stay in `CS224W/runs/` and are still read (for example the dev6 baselines), but a `NOTE:` line under the banner names every run taken from there. The sheet ledger, `CS224W/runs_rounds/results.csv`, is rebuilt by notebook 04 after each run and by `python scripts/evaluate.py --ledger`.
 """)
 
 code(r"""
@@ -96,6 +98,8 @@ assert EXPERIMENT != "current", 'EXPERIMENT = "current" (the report tables) is n
 REPORT = evaluation.report(EXPERIMENT, DRIVE, REPO_DIR)
 USED = REPORT["used"]
 print(REPORT["banner"])
+if REPORT["old_folder_line"]:   # runs from CS224W/runs/, the history from before the rounds plan
+    print(REPORT["old_folder_line"])
 print(f"experiment {EXPERIMENT}: {len(REPORT['progress'])} runs: {evaluation.progress_line(REPORT['progress'])}")
 display(REPORT["progress"])
 """)

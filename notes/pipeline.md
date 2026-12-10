@@ -14,8 +14,9 @@ step            LAPTOP                         GITHUB             DRIVE  CS224W/
                 datasets/<name>.yaml ────────▶ commit
 3 experiment    experiments/<name>.yaml ─────▶ push ─────────────────────── clone ───────▶ notebook 04
                                                                  builds/ ───── dataset ──▶ train, score
-                                                                 runs/<run_id>/ ◀───────── run.json, scores
-4 evaluation    notebook 05 (no GPU) ◀────────────────────────── runs/
+                                                                 runs_rounds/<run_id>/ ◀── run.json, scores
+                                                                 runs_rounds/results.csv   the ledger, for the sheet
+4 evaluation    notebook 05 (no GPU) ◀────────────────────────── runs_rounds/ (+ old runs/, read only)
 5 record        results/master/<run_id>.csv ─▶ pull request
 ```
 
@@ -23,7 +24,9 @@ Three rules make it safe for three people on three branches:
 
 1. **Nothing shared is overwritten.** Every build and every run gets a new name that ends with the commit of the code that made it. A second write to the same place is refused.
 2. **Settings live in git, data on Drive, results in run folders.** An experiment is a small file, `experiments/<name>.yaml`, not an edit in a notebook cell.
-3. **One evaluator.** Notebook 04 saves a score for every candidate and no metrics. All numbers come from notebook 05 (or `scripts/evaluate.py`, which prints the same).
+3. **One evaluator.** Notebook 04 saves a score for every candidate, plus the run's headline validation numbers in `run.json` (computed by the same evaluator code). Every reported number, the paired test and anything on test come from notebook 05 (or `scripts/evaluate.py`, which prints the same).
+
+**Where runs go.** Every new run, training or baseline, is written to `CS224W/runs_rounds/<run_id>/`. The old `CS224W/runs/` holds the runs made before the rounds plan; nothing writes there any more. Reports still read it, so the published dev6 baselines (`baselines_dev6__*__s0__843d85e`) can be compared against, and they print a `NOTE: ... read from the old folder runs/` line naming every run taken from there. On a laptop, `CS224W_DRIVE` chooses the Drive folder (point it at a scratch folder to test), and `CS224W_RUNS_FOLDER` can name another runs folder inside it.
 
 ## What stays the same
 
@@ -50,7 +53,7 @@ Datasets today: `dev4` (twine, jupyter-ai, dynaconf, attrs; its tables equal the
 
 ## One-time setup (each person)
 
-1. **Drive.** In the browser, right-click the shared `CS224W` folder, Organize, Add shortcut, My Drive. You now have `MyDrive/CS224W/` with `builds/`, `runs/`, `cache/`.
+1. **Drive.** In the browser, right-click the shared `CS224W` folder, Organize, Add shortcut, My Drive. You now have `MyDrive/CS224W/` with `builds/`, `runs_rounds/` (made by the first run), `cache/`, and the old `runs/`.
 2. **GitHub token for Colab.** On GitHub: Settings, Developer settings, Personal access tokens, Tokens (classic), new token with only the `repo` box ticked and a short expiry. A fine-grained token works only for the owner of the repository; for everyone else GitHub answers 403. A classic `repo` token can reach every private repository you can, so paste it only into Colab's Secrets. In Colab open the key icon on the left (Secrets), add it as `GH_TOKEN`, and switch notebook access on.
 3. **Laptop (only if you build data or evaluate on a laptop).** Install Google Drive for desktop, then tell the scripts where the folder is:
    ```
@@ -112,6 +115,9 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
      seed: [0]
    baseline_arm: plain
    outcome:                     # fill in after evaluation
+   # optional, per arm (or once for the whole file): the run's row in the team sheet, copied into run.json
+   #   plain: {view: {tables: plain}, sheet_id: R0, round: R0}
+   #   rules: {view: {...}, sheet_id: E28, round: R2, baseline: R0}   # baseline: a sheet ID or a run id
    # optional, both false when left out (see "Drive space" below):
    # keep_checkpoint: true      copy the selected checkpoint (about 160 MB) into the run folder
    # resume_on_drive: true      train inside the run folder on Drive, so a disconnected run resumes
@@ -122,9 +128,17 @@ The rule build holds every usable rule down to confidence 0.01. Which rules a mo
 4. You see, in order: `cloned <branch> @ <commit>`, `Drive mounted`, `experiment <name> @ <commit>: 2 runs, 0 done → <run_id>`, `dataset dev4: 4 exports + pool-dev4_..., sha256 ok; view plain`, training output, `saved <run_id>, status done`, then the next run, and at the end `2 runs, 2 done: nothing to do`.
 5. After a disconnect: Run all again. Finished runs are skipped; an unfinished run says `resuming <run_id>` and is trained again from step 0. With `resume_on_drive: true` it continues from its last saved step instead (saved about every 10 minutes).
 
-The to-do list is the experiment's grid minus the run folders that are finished **at this commit**. If the branch has moved on and you want to finish an old batch, set `COMMIT = "<sha>"`. The notebook also lists runs of the same experiment made at other commits, so nobody retrains by accident. Two tabs: `SHARD = "0/2"` in one and `"1/2"` in the other.
+The to-do list is the experiment's grid minus the run folders that are finished **at this commit**. If the branch has moved on and you want to finish an old batch, set `COMMIT = "<sha>"`. The notebook also lists runs of the same experiment made at other commits, so nobody retrains by accident. Two tabs: `SHARD = "0/2"` in one and `"1/2"` in the other. The grid is ordered by arm as written in the file, then seed, and `"0/2"` takes the 1st, 3rd, ... run: with two arms and one seed, `"0/2"` is the first arm only (in `dev6_rules`, `plain`, sheet row R0) and `"1/2"` the second.
 
-Each run writes `CS224W/runs/<run_id>/`: `run.json` (settings, dataset, branch, commit, times; no names or emails), `per_candidate.parquet` (a score for every validation and test candidate), `log.txt`. That is a few MB.
+Each run writes `CS224W/runs_rounds/<run_id>/`: `run.json` (settings, dataset, branch, commit, times, sheet row; no names or emails), `per_candidate.parquet` (a score for every validation and test candidate), `log.txt`. That is a few MB. When the run is saved, `run.json` also gets a `scores` block: validation Recall@1/5/10 (micro and macro), AUROC, shortlist coverage (the share of the validation issues' changed functions that are in the shortlist at all), the number of validation issues, the selected checkpoint step and the step budget. Validation only: test numbers stay behind notebook 05's rule.
+
+**The ledger and the sheet.** After every run the notebook rebuilds `CS224W/runs_rounds/results.csv` from every `run.json` in that folder (one line per run, done, running or failed, with its scores, its sheet row and, when its `baseline` run is there, the unpaired difference in validation Recall@10), and prints the block to paste into the team sheet ("Next experiments" tab): one tab-separated line for the cells Status, Val R@10 baseline, Val R@10 new arm (paste it into the row's Status cell), and the run id for "Run ids / link". A run that is the round's baseline (no `baseline`) fills only Status and Val R@10 baseline. The same from a laptop:
+
+```
+python scripts/evaluate.py --ledger                      # rebuild results.csv; print the lines not yet in the sheet
+python scripts/evaluate.py --paste <run_id>              # print one run's line again
+python scripts/evaluate.py --mark-recorded <run_id>      # after pasting it: the ledger then says sheet_recorded = yes
+```
 
 **Drive space.** Training files (a resume file and several copies of the weights, about 2 GB a run) stay on Colab's disk and are deleted when the run is saved, so a run costs a few MB of Drive. The price: Colab's disk is wiped when a session ends, so a run cut off by a disconnect is trained again from the start. Two optional lines in the experiment file change this. `keep_checkpoint: true` copies the selected checkpoint, `best_clf.safetensors` (about 160 MB), into the run folder; nothing reads it today, so ask for it only for a model you will reuse. `resume_on_drive: true` trains inside the run folder on Drive so that a disconnected run resumes; it needs about 5 GB free while a run trains, because files the trainer replaces go to the Drive trash and still count. The notebook then prints `Drive free space: ... GB` before each run, and deletes the training files from Drive when the run is saved. Empty the Drive trash after such a batch. If Drive fills up, files stop uploading without an error: the notebook says `status done` but the run folder on Drive stays `running`.
 
@@ -181,7 +195,7 @@ This is the test that the pipeline works end to end with the real RT-J. Until it
 3. Colab, L4 (a few minutes of paid compute units; the free T4 is refused): open `notebooks/04_rt_finetune.ipynb` from branch `abraham-pipeline`. Set `EXPERIMENT = "smoke"` and `BRANCH = "abraham-pipeline"`. Run all. You see `experiment smoke @ <commit>: 2 runs, 0 done → smoke__plain__s0__<commit>`, then `dataset dev4: 4 exports + pool-dev4_2026-11-11_62c2924, sha256 ok; view plain; smoke: twine only, about 20 issues`, training, and two lines `saved smoke__..., status done`, each followed by a `checkpoints of ...: training files on this machine's disk deleted` line.
 4. Colab: Run all again. You see `2 runs, 2 done: nothing to do`.
 5. Colab CPU runtime or laptop: `notebooks/05_evaluate.ipynb` with `EXPERIMENT = "smoke"`. You see the `SMOKE` banner, validation Recall@K for both arms, and both run ids with the commit.
-6. Browser: open `CS224W/runs/`. Two folders `smoke__plain__s0__<commit>` and `smoke__rules__s0__<commit>`, each with `run.json`, `per_candidate.parquet`, `log.txt`.
+6. Browser: open `CS224W/runs_rounds/`. Two folders `smoke__plain__s0__<commit>` and `smoke__rules__s0__<commit>`, each with `run.json`, `per_candidate.parquet`, `log.txt`.
 
 `experiments/smoke.yaml` trains the real RT-J for 20 steps on about 20 issues of twine at context 256, so its numbers mean nothing. Optional next: `experiments/dev4_rules.yaml` (20 to 45 minutes per run on an A100), to compare with 0.442 (plain) and 0.438 (rules) from the old way.
 
@@ -206,7 +220,10 @@ CS224W/                                            the shared Drive folder
   builds/repos/<repo>/<repo>_<date>_<commit>.zip   db/, tasks/, eval_issue_gold.parquet, function_end.parquet,
                                                    provenance.json, fingerprint.txt, results/ (notebook 01's tables)
   builds/rules/<pool>_<date>_<commit>.zip          manifest.json; per repository: rules.parquet, rule_links.parquet
-  runs/<run_id>/                                   run.json, per_candidate.parquet, log.txt (checkpoints/ only if asked for)
+  runs_rounds/<run_id>/                            run.json, per_candidate.parquet, log.txt (checkpoints/ only if asked for)
+  runs_rounds/results.csv                          the ledger: one line per run, rebuilt after every run
+  runs_rounds/_sheet_recorded/<run_id>.txt         written by --mark-recorded: this run is in the sheet
+  runs/<run_id>/                                   runs from before the rounds plan: read for comparisons, never written
   cache/
   ProjectFiles/                                    the old zips (only read from now on)
 ```
@@ -217,7 +234,7 @@ CS224W/                                            the shared Drive folder
 | `datasets/<name>.yaml` | which exports and rule build; each zip's sha256 |
 | `experiments/<name>.yaml` | one experiment: dataset, model settings, arms, seeds |
 | `results/master/<run_id>.csv` | the record of each evaluated run |
-| `rule_aware_rt/runs.py`, `rule_aware_rt/evaluation.py` | the bookkeeping and the evaluator behind the scripts and notebooks |
+| `rule_aware_rt/runs.py`, `rule_aware_rt/evaluation.py`, `rule_aware_rt/ledger.py` | the bookkeeping, the evaluator and the ledger behind the scripts and notebooks |
 | `scripts/build_03_amie.py`, `build_04_finetune.py`, `build_05_evaluate.py` | the sources notebooks 03, 04 and 05 are generated from |
 
 `per_candidate.parquet` columns: `repo, tier, split, issue_id, function_id, score, label`, plus `n_gold` (all changed functions of the issue, so recall can be computed from this file alone) and `tiebreak` (the TF-IDF rank, the tie-break notebook 04 has always used). Changing this file's columns, or the `rule_links` columns, needs a pull request that names who reads them.

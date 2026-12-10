@@ -16,6 +16,11 @@ from rule_aware_rt.runs import PipelineError
 GIT = {"commit": "ab12cd3" + "0" * 33, "commit7": "ab12cd3", "branch": "some-branch", "dirty": False}
 
 
+@pytest.fixture(autouse=True)
+def default_runs_folder(monkeypatch):
+    monkeypatch.delenv(runs.RUNS_FOLDER_ENV, raising=False)   # a scratch setting in the shell must not change the tests
+
+
 # ---------------------------------------------------------------------------------------------------
 # a tiny export and rule build
 # ---------------------------------------------------------------------------------------------------
@@ -66,7 +71,7 @@ def world(tmp_path, monkeypatch):
     drive, root = tmp_path / "drive", tmp_path / "checkout"
     monkeypatch.setenv("CS224W_DRIVE", str(drive))
     monkeypatch.setenv("CS224W_CACHE", str(tmp_path / "cache"))
-    for d in runs.DRIVE_FOLDERS:
+    for d in runs.drive_folders():
         (drive / d).mkdir(parents=True)
     exports = {}
     for repo in ("alpha", "twine"):
@@ -144,7 +149,7 @@ def test_drive_write_refuses_an_existing_path(tmp_path):
 
 
 def test_drive_write_replaces_only_inside_an_unfinished_run(tmp_path):
-    folder = tmp_path / "runs" / "exp__plain__s0__ab12cd3"
+    folder = tmp_path / "runs_rounds" / "exp__plain__s0__ab12cd3"
     runs.drive_write(folder / "run.json", json.dumps({"status": "running"}))
     runs.drive_write(folder / "log.txt", "one", replace_in_unfinished_run=True)
     runs.drive_write(folder / "log.txt", "two", replace_in_unfinished_run=True)
@@ -153,8 +158,46 @@ def test_drive_write_replaces_only_inside_an_unfinished_run(tmp_path):
     with pytest.raises(PipelineError, match="done run is frozen"):
         runs.drive_write(folder / "log.txt", "three", replace_in_unfinished_run=True)
     build = runs.drive_write(tmp_path / "builds" / "rules" / "x.zip", b"first")
-    with pytest.raises(PipelineError, match="only files directly inside runs"):
+    with pytest.raises(PipelineError, match="only files directly inside runs_rounds"):
         runs.drive_write(build, b"second", replace_in_unfinished_run=True)
+    old = runs.drive_write(tmp_path / "runs" / "exp__plain__s0__0000000" / "log.txt", "old")   # the old folder
+    with pytest.raises(PipelineError, match="only files directly inside runs_rounds"):
+        runs.drive_write(old, "changed", replace_in_unfinished_run=True)
+    with pytest.raises(PipelineError, match="only runs_rounds/results.csv"):
+        runs.drive_write(folder / "log.txt", "x", rebuilt=True)
+
+
+# ---------------------------------------------------------------------------------------------------
+# where runs go: runs_rounds/, with the old runs/ read for comparisons
+# ---------------------------------------------------------------------------------------------------
+
+def test_new_runs_go_to_runs_rounds_and_an_override_names_another_folder(tmp_path, monkeypatch):
+    assert runs.runs_folder() == "runs_rounds" and runs.RUNS_FOLDER == "runs_rounds"
+    assert runs.run_dir(tmp_path, "x__plain__s0__ab12cd3") == tmp_path / "runs_rounds" / "x__plain__s0__ab12cd3"
+    assert "runs" not in runs.drive_folders() and "runs_rounds" in runs.drive_folders()
+    monkeypatch.setenv(runs.RUNS_FOLDER_ENV, "runs_scratch")
+    assert runs.run_dir(tmp_path, "r") == tmp_path / "runs_scratch" / "r"
+    monkeypatch.setenv(runs.RUNS_FOLDER_ENV, "a/b")
+    with pytest.raises(PipelineError, match="not a path"):
+        runs.runs_folder()
+
+
+def test_reading_falls_back_to_the_old_folder_and_says_so(tmp_path):
+    def put(folder, rid, start):
+        runs.drive_write(tmp_path / folder / rid / "run.json", json.dumps(
+            {"run_id": rid, "experiment": rid.split("__")[0], "status": "done", "start": start}))
+    put("runs", "baselines_dev6__tfidf__s0__843d85e", "2026-12-01")
+    put("runs", "both__plain__s0__1111111", "2026-12-02")            # in both folders: the new copy wins
+    put("runs_rounds", "both__plain__s0__1111111", "2026-12-03")
+    put("runs_rounds", "dev6_rules__plain__s0__2222222", "2026-12-04")
+    found = {r["run_id"]: r for r in runs.list_runs(tmp_path)}
+    assert set(found) == {"baselines_dev6__tfidf__s0__843d85e", "both__plain__s0__1111111", "dev6_rules__plain__s0__2222222"}
+    assert found["baselines_dev6__tfidf__s0__843d85e"]["old_folder"] is True
+    assert found["both__plain__s0__1111111"]["old_folder"] is False and found["both__plain__s0__1111111"]["start"] == "2026-12-03"
+    assert [r["run_id"] for r in runs.list_runs(tmp_path, old=False)] == ["both__plain__s0__1111111", "dev6_rules__plain__s0__2222222"]
+    line = runs.old_folder_line(list(found.values()))
+    assert line.startswith("NOTE: 1 run(s) read from the old folder runs/") and "baselines_dev6__tfidf__s0__843d85e" in line
+    assert runs.old_folder_line([found["dev6_rules__plain__s0__2222222"]]) == ""
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -361,7 +404,7 @@ def test_save_run_checks_the_per_candidate_table(world):
 
 
 def _run_with_training_files(tmp_path, on_drive):
-    folder = tmp_path / "drive" / "runs" / "exp__plain__s0__ab12cd3"
+    folder = tmp_path / "drive" / "runs_rounds" / "exp__plain__s0__ab12cd3"
     out_root = (folder if on_drive else tmp_path / "colab" / "rt_ckpts" / folder.name) / "checkpoints"
     ckpts = out_root / "no-wandb-entity" / "rt-j-run"   # RT's trainer writes a few folders down, under its own run name
     ckpts.mkdir(parents=True)
@@ -433,6 +476,57 @@ def test_checkpoint_switches_default_to_off_and_must_be_true_or_false(world):
     assert runs.config_hash(runs.config_of(on)) == runs.config_hash(runs.config_of(exp))
     with pytest.raises(PipelineError, match="`keep_checkpoint` must be true or false"):
         runs.load_experiment(write_experiment(world, "bad", keep_checkpoint="yes"), world["root"])
+
+
+def test_a_saved_run_holds_its_validation_scores(world):
+    from rule_aware_rt import evaluation
+
+    exp, ds = runs.load_experiment("exp", world["root"]), runs.load_dataset("tiny", world["root"])
+    record = do_run(world, exp, runs.todo(exp, GIT, world["drive"])["next"], ds)
+    saved = json.loads((runs.run_dir(world["drive"], record["run_id"]) / "run.json").read_text())
+    s = saved["scores"]
+    per = pd.read_parquet(runs.run_dir(world["drive"], record["run_id"]) / "per_candidate.parquet")
+    val = per[(per.tier == "familiar") & (per.split == "val")]
+    expected = evaluation.micro_macro(evaluation.issue_recalls(val))        # the evaluator's own Recall@K
+    assert s["split"] == "val" and s["n_issues"] == 2 and s["n_repos"] == 2
+    for key in ("r1_micro", "r5_micro", "r10_micro", "r1_macro", "r5_macro", "r10_macro"):
+        assert s[key] == pytest.approx(expected[key])
+    assert s["auroc"] == pytest.approx(evaluation.auroc(val.score.values, val.label.values))
+    assert s["shortlist_coverage"] == pytest.approx(0.5)   # one of each issue's two changed functions is shortlisted
+    assert not any("test" in key for key in s), "test numbers are never in run.json"
+
+
+def test_sheet_fields_are_copied_into_run_json_and_change_no_config(world):
+    exp_plain = runs.load_experiment("exp", world["root"])
+    assert exp_plain["sheet"]["plain"] == {"sheet_id": None, "round": None, "baseline": None}, "old files still load"
+    grid = json.loads(json.dumps(world["exp"]["grid"]))
+    grid["arm"]["plain"].update(sheet_id="R0", round="R0")
+    grid["arm"]["rules"].update(sheet_id="E28", round="R2", baseline="R0")
+    exp = runs.load_experiment(write_experiment(world, "sheet", grid=grid), world["root"])
+    assert exp["sheet"]["rules"] == {"sheet_id": "E28", "round": "R2", "baseline": "R0"}
+    assert runs.config_hash(runs.config_of(exp)) == runs.config_hash(runs.config_of(exp_plain))
+    ds = runs.load_dataset("tiny", world["root"])
+    state = runs.todo(exp, GIT, world["drive"])
+    rules_run = next(r for r in state["runs"] if r["arm"] == "rules")
+    record = runs.start_run(world["drive"], exp, rules_run, GIT, ds, "rules>=0.2")
+    saved = json.loads((runs.run_dir(world["drive"], record["run_id"]) / "run.json").read_text())
+    assert (saved["sheet_id"], saved["round"], saved["baseline"]) == ("E28", "R2", "R0")
+    whole = runs.load_experiment(write_experiment(world, "whole", round="R5"), world["root"])   # once for the whole file
+    assert whole["sheet"]["plain"]["round"] == "R5" and whole["sheet"]["rules"]["round"] == "R5"
+    grid["arm"]["plain"]["sheet"] = "R0"   # a misspelt key is still refused
+    with pytest.raises(PipelineError, match="arm plain"):
+        runs.load_experiment(write_experiment(world, "typo", grid=grid), world["root"])
+
+
+def test_dev6_rules_names_its_sheet_rows_and_shard_0_of_2_is_plain_only():
+    root = Path(__file__).resolve().parents[1]
+    exp = runs.load_experiment("dev6_rules", root)
+    assert exp["sheet"] == {"plain": {"sheet_id": "R0", "round": "R0", "baseline": None},
+                            "rules": {"sheet_id": "E28", "round": "R2", "baseline": "R0"}}
+    assert exp["model"]["ctx"] == 1024 and exp["model"]["steps"] == 960 and exp["baseline_arm"] == "plain"
+    assert exp["grid"]["arm"]["rules"]["view"] == {"tables": "rules", "rule_min_conf": 0.05}
+    first = [r for k, r in enumerate(runs.expand_grid(exp)) if k % 2 == runs.parse_shard("0/2")[0]]
+    assert [(r["arm"], r["seed"]) for r in first] == [("plain", 0)]
 
 
 def test_low_drive_space_is_said_before_training(tmp_path, monkeypatch):
