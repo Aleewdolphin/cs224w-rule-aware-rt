@@ -54,9 +54,10 @@ def check(root: Path = ROOT, laptop: bool = True) -> list[str]:
     if not drive.is_dir():
         missing.append(f"the Drive folder {drive} does not exist (is Google Drive for desktop running? is the path right?)")
         return missing
-    absent = [f for f in runs.DRIVE_FOLDERS if not (drive / f).is_dir()]
-    for folder in runs.DRIVE_FOLDERS:
-        print(f"  {folder + '/':14s} {'found' if folder not in absent else 'MISSING'}")
+    absent = [f for f in runs.drive_folders() if not (drive / f).is_dir()]
+    for folder in runs.drive_folders():
+        print(f"  {folder + '/':14s} {'found' if folder not in absent else 'not there yet (the first run makes it)' if folder == runs.runs_folder() else 'MISSING'}")
+    absent = [f for f in absent if f != runs.runs_folder()]   # the folder for new runs appears with the first run
     if absent:
         missing.append(f"Drive folders: {', '.join(absent)}. Either {drive} is not the shared CS224W folder, or nothing "
                        "has been published yet (python scripts/build_data.py --publish --dataset <name> creates them)")
@@ -75,11 +76,13 @@ def check(root: Path = ROOT, laptop: bool = True) -> list[str]:
         if gone:
             missing.append(f"dataset {name}: {len(gone)} build(s) not on Drive ({', '.join(gone)}). Whoever built them runs: "
                            f"python scripts/build_data.py --publish --dataset {name}")
-    found = runs.list_runs(drive) if (drive / "runs").is_dir() else []
+    found = runs.list_runs(drive)
     by_exp: dict[str, int] = {}
     for r in found:
         by_exp[r["experiment"]] = by_exp.get(r["experiment"], 0) + 1
-    print(f"runs on Drive: {len(found)}" + (f" ({', '.join(f'{k}: {v}' for k, v in sorted(by_exp.items()))})" if found else ""))
+    n_old = sum(bool(r.get("old_folder")) for r in found)
+    print(f"runs on Drive: {len(found)}" + (f" ({', '.join(f'{k}: {v}' for k, v in sorted(by_exp.items()))})" if found else "")
+          + (f"; {n_old} of them in the old {runs.OLD_RUNS_FOLDER}/ (read only), new runs go to {runs.runs_folder()}/" if n_old else ""))
     return missing
 
 

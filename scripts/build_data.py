@@ -366,7 +366,7 @@ def publish_one(dest: Path, local_zip: Path, sha: str | None, note: str) -> None
 
 def publish(dataset: str) -> None:
     drive = runs.drive_root()
-    for folder in runs.DRIVE_FOLDERS:
+    for folder in runs.drive_folders():
         (drive / folder).mkdir(parents=True, exist_ok=True)
     ds = runs.load_dataset(dataset, ROOT)
     ids = [e["id"] for e in ds["exports"].values()] + ([ds["rules"]] if ds.get("rules") else [])
@@ -396,11 +396,12 @@ def save_baselines(dataset: str, git: dict) -> None:
            "model": {"init": "baseline", "train": False, "ctx": None, "steps": None, "passes": None,
                      "select_by": None, "eval_seed": None},
            "grid": {"arm": {a: {"view": {"tables": "plain"}} for a in BASELINE_ARMS}, "seed": [0]}}
-    earlier = {r["arm"] for r in runs.list_runs(drive, name)
+    earlier = {r["arm"]: r for r in runs.list_runs(drive, name)
                if r["status"] == "done" and r["fingerprint"] == ds["fingerprint"] and r["rule_build"] == ds.get("rules")}
     for arm, label in BASELINE_ARMS.items():
         if arm in earlier:
-            print(f"{name}, {arm}: already on Drive for these builds, skipped")
+            where = f"the old {runs.OLD_RUNS_FOLDER}/ folder" if earlier[arm]["old_folder"] else f"{runs.runs_folder()}/"
+            print(f"{name}, {arm}: already on Drive for these builds ({earlier[arm]['run_id']}, in {where}), skipped")
             continue
         frames = []
         for repo in familiar:
@@ -429,6 +430,12 @@ def save_baselines(dataset: str, git: dict) -> None:
         runs.save_run(drive, record, per, log=f"{label}: scores from the builds of dataset {dataset}\n",
                       train_minutes=0.0, score_minutes=0.0)
         print(f"saved {run['run_id']}, status done ({len(per):,} candidates, {per.groupby(['repo', 'issue_id']).ngroups} issues)")
+    from rule_aware_rt import ledger
+    try:   # the baselines are saved; the ledger is derived from the run folders, so a failure here loses nothing
+        print(ledger.rebuild(drive)["line"])
+    except Exception as err:   # noqa: BLE001
+        print(f"WARNING: {runs.LEDGER_FILE} not rebuilt ({type(err).__name__}: {err}). The baselines are saved; "
+              "rebuild it with: python scripts/evaluate.py --ledger")
 
 
 def legacy_zip(dataset: str) -> None:

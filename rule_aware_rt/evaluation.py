@@ -7,6 +7,7 @@ Notebook 04 saves a score for every candidate (`per_candidate.parquet`) and no m
     load          experiment_runs, annotate               the runs of an experiment, with their kind
     guards        banner, visible, comparable             what may be shown, and what may be compared
     numbers       per_issue, recall_table, paired         Recall@1/5/10, micro and macro, paired test
+                  run_scores                              a run's headline validation numbers, saved in its run.json
     record        master_rows, write_master, read_master  results/master/<run_id>.csv
 
 Kinds of run: `stub` and `smoke` (never recorded), `dev` (commit not on main: validation only),
@@ -61,8 +62,12 @@ def experiment_runs(experiment: str, drive: Path, root: Path) -> tuple[list[dict
 
 
 def progress(experiment: str, drive: Path, root: Path) -> pd.DataFrame:
-    """One row per run of the experiment's grid (as in this checkout): done / running / failed / not started."""
-    found = runs.list_runs(drive, experiment)
+    """One row per run of the experiment's grid (as in this checkout): done / running / failed / not started.
+
+    A run in the old runs/ folder that is not done is history, not a live run: it shows as `old runs/: <status>`
+    (nothing will finish it into the new folder), and only when no run in runs_rounds/ covers that arm and seed.
+    """
+    found = [{**r, "status": status_label(r)} for r in runs.list_runs(drive, experiment, warn=False)]
     order = {"done": 0, "running": 1, "failed": 2}
     try:
         grid = [(r["arm"], r["seed"]) for r in runs.expand_grid(runs.load_experiment(experiment, root))]
@@ -70,18 +75,38 @@ def progress(experiment: str, drive: Path, root: Path) -> pd.DataFrame:
         grid = sorted({(r["arm"], r["seed"]) for r in found})
     rows = []
     for arm, seed in grid:
-        mine = sorted((r for r in found if (r["arm"], r["seed"]) == (arm, seed)),
-                      key=lambda r: (order.get(r["status"], 3), r["end"] or "", r["run_id"]))
+        mine = [r for r in found if (r["arm"], r["seed"]) == (arm, seed)]
         best = next(iter(sorted(mine, key=lambda r: (order.get(r["status"], 3), -(pd.Timestamp(r["start"]).value)))), None)
         rows.append({"arm": arm, "seed": seed, "status": best["status"] if best else "not started",
                      "run_id": best["run_id"] if best else "", "branch": best["branch"] if best else "",
-                     "train_min": best.get("train_minutes") if best else None})
-    return pd.DataFrame(rows, columns=["arm", "seed", "status", "run_id", "branch", "train_min"])
+                     "train_min": best.get("train_minutes") if best else None,
+                     "folder": Path(best["folder"]).parent.name if best else ""})
+    return pd.DataFrame(rows, columns=["arm", "seed", "status", "run_id", "branch", "train_min", "folder"])
+
+
+def status_label(run: dict) -> str:
+    """A run's status as reports show it: an unfinished run in the old runs/ folder is history, never live."""
+    if run.get("old_folder") and run["status"] != "done":
+        return f"old {runs.OLD_RUNS_FOLDER}/: {run['status']}"
+    return run["status"]
 
 
 def progress_line(table: pd.DataFrame) -> str:
     counts = table.status.value_counts()
-    return ", ".join(f"{int(counts.get(s, 0))} {s}" for s in ("done", "running", "failed", "not started"))
+    line = ", ".join(f"{int(counts.get(s, 0))} {s}" for s in ("done", "running", "failed", "not started"))
+    old = int(table.status.str.startswith("old ").sum()) if len(table) else 0
+    return line + (f", {old} unfinished in the old {runs.OLD_RUNS_FOLDER}/ folder (history, not running)" if old else "")
+
+
+def mixed_folders_line(used: list[dict]) -> str:
+    """A warning when the runs compared come from both runs_rounds/ and the old runs/ folder at different commits."""
+    old = [r for r in used if r.get("old_folder")]
+    new = [r for r in used if not r.get("old_folder")]
+    if not old or not new or {r["commit"] for r in old} <= {r["commit"] for r in new}:
+        return ""
+    return (f"WARNING: these numbers set runs from the old {runs.OLD_RUNS_FOLDER}/ folder "
+            f"({', '.join(r['run_id'] for r in old)}) against runs from {runs.runs_folder()}/ "
+            f"({', '.join(r['run_id'] for r in new)}), made by different code (different commits).")
 
 
 # =====================================================================================================
@@ -171,6 +196,30 @@ def micro_macro(issues: pd.DataFrame) -> dict:
     for k in KS:
         out[f"r{k}_micro"] = float(issues[f"R@{k}"].mean())
         out[f"r{k}_macro"] = float(issues.groupby("repo")[f"R@{k}"].mean().mean())
+    return out
+
+
+def run_scores(per_candidate: pd.DataFrame, best_step=None, steps=None, steps_trained=None) -> dict:
+    """The headline numbers saved in a run's run.json (`scores`): validation of the familiar repositories only.
+
+    Recall@1/5/10 micro and macro (issue_recalls + micro_macro, the same numbers notebook 05 shows), candidate AUROC,
+    and shortlist coverage: the share of the validation issues' changed functions that are in the shortlist at all
+    (labelled candidates / n_gold, summed over issues), the ceiling for any re-ranker. Test numbers are never here.
+    `steps` is the step budget; `steps_trained` is None unless the trainer reported it (early stopping may end sooner).
+    """
+    val = per_candidate[(per_candidate.tier == "familiar") & (per_candidate.split == "val")]
+    out = {"split": "val", "tier": "familiar", "n_issues": 0, "n_repos": 0, "best_step": best_step,
+           "steps": steps, "steps_trained": steps_trained}
+    if not len(val):
+        return out
+    out.update(micro_macro(issue_recalls(val)))
+    gold = val.groupby(["repo", "issue_id"]).agg(found=("label", "sum"), n_gold=("n_gold", "first"))
+    out["auroc"] = auroc(val.score.values, val.label.values)
+    out["shortlist_coverage"] = float(gold.found.sum() / gold.n_gold.sum()) if gold.n_gold.sum() else float("nan")
+    out["n_issues"], out["n_repos"] = int(out["n_issues"]), int(out["n_repos"])
+    for key, value in out.items():
+        if isinstance(value, float):
+            out[key] = None if np.isnan(value) else round(value, 6)
     return out
 
 
@@ -323,13 +372,15 @@ def read_master(root: Path, results_dir: Path | None = None) -> pd.DataFrame:
 # =====================================================================================================
 
 def all_runs_table(drive: Path, root: Path) -> pd.DataFrame:
-    """Every run on Drive, whatever branch made it. Runs in the same `table` scored the same candidates."""
+    """Every run on Drive, whatever branch made it. Runs in the same `table` scored the same candidates.
+
+    `folder` says where each run was read from: runs_rounds/ (new) or runs/ (the old, read-only history)."""
     rows = [annotate(r, root) for r in runs.list_runs(drive)]
     tables = {fp: i + 1 for i, fp in enumerate(dict.fromkeys(r["fingerprint"] for r in rows))}
     return pd.DataFrame([{"table": tables[r["fingerprint"]], "fingerprint": r["fingerprint"][:8], "dataset": r["dataset"],
                           "run_id": r["run_id"], "branch": r["branch"], "commit": r["commit7"], "kind": r["kind"],
-                          "status": r["status"]} for r in rows],
-                        columns=["table", "fingerprint", "dataset", "run_id", "branch", "commit", "kind", "status"]) \
+                          "status": status_label(r), "folder": Path(r["folder"]).parent.name} for r in rows],
+                        columns=["table", "fingerprint", "dataset", "run_id", "branch", "commit", "kind", "status", "folder"]) \
         .sort_values(["table", "run_id"], kind="stable").reset_index(drop=True)
 
 
@@ -342,6 +393,9 @@ def report(experiment: str, drive: Path, root: Path, show: list[tuple[str, str]]
     except PipelineError:
         baseline = used[0]["config"].get("baseline_arm") if used else None
     lines = [banner(used), f"experiment {experiment}: {len(prog)} runs: {progress_line(prog)}", prog.to_string(index=False)]
+    old_line = "\n".join(x for x in (runs.old_folder_line(used + superseded), mixed_folders_line(used)) if x)
+    if old_line:
+        lines.insert(1, old_line)
     groups, tables, tests = by_fingerprint(used), {}, {}
     for fp, group in groups.items():
         lines.append(f"\ndataset {', '.join(sorted({r['dataset'] for r in group}))}, fingerprint {fp[:8]}, "
@@ -360,4 +414,4 @@ def report(experiment: str, drive: Path, root: Path, show: list[tuple[str, str]]
     if superseded:
         lines.append("earlier runs of the same arm and seed, not used: " + ", ".join(r["run_id"] for r in superseded))
     return {"used": used, "superseded": superseded, "progress": prog, "tables": tables, "paired": tests,
-            "baseline_arm": baseline, "banner": lines[0], "text": "\n".join(lines)}
+            "baseline_arm": baseline, "banner": lines[0], "old_folder_line": old_line, "text": "\n".join(lines)}

@@ -5,10 +5,12 @@
 dataset: dev6
 smoke: false
 model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+# sheet_id / round / baseline: the run's row in the team sheet ("Next experiments"); they change nothing about the run.
+# Grid order is plain, then rules: in notebook 04, SHARD = "0/2" runs plain only (R0), SHARD = "1/2" rules only (E28).
 grid:
   arm:
-    plain: {view: {tables: plain}}
-    rules: {view: {tables: rules, rule_min_conf: 0.05}}
+    plain: {view: {tables: plain}, sheet_id: R0, round: R0}
+    rules: {view: {tables: rules, rule_min_conf: 0.05}, sheet_id: E28, round: R2, baseline: R0}
   seed: [0]
 baseline_arm: plain
 outcome:                     # filled in after evaluation
