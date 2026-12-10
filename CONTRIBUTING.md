@@ -29,9 +29,21 @@ nbstripout --install --attributes .gitattributes   # one-time git setup: strips 
 
 - `main` always runs and is what we hand in. Nobody pushes to it directly.
 - One branch per task ideally, named `fix/...`, `feat/...` or `chore/...`. However if there is a lot of work we can keep it more general (e.g. bugfix-plus-setup that this doc is merged into) Keep branches short-lived (a day or two).
-- Merge with a PR and **squash-merge**, so `main` gets one commit per task. Delete the branch after merging.
-- Before opening a PR, update from `main` (`git pull --rebase origin main`) and re-run whatever you changed.
+- One branch per experiment, named `exp/...`, started from `main` at the commit the round's baseline ran on (or with that `main` merged in). Each experiment is then compared with the same baseline, and one person's changes stay out of another person's run.
+- Merge with a PR and **"Create a merge commit"**, not squash. Every run id ends in the commit it ran from (`e08_sm200__plain__s0__956c758`). A merge commit keeps that commit in `main`'s history, so the run can be rerun; a squash replaces it with a new commit and the run id then points at nothing on `main`.
+- Do not delete, rebase or force-push a branch that has runs on Drive. A branch with no runs can be deleted after merging.
+- Before opening a PR, update from `main` (`git merge origin/main` if the branch has runs, since a rebase rewrites the commits the run ids name) and re-run whatever you changed.
 - Review: Only PRs that change results, data pipeline etc. need approval - else self-merge is fine.
+
+### What a reviewer checks
+
+For a PR that needs approval, one teammate checks these five things and says in the PR which ones they checked:
+
+1. **The numbers reproduce.** The reported numbers match the run files on Drive (`run.json`, `per_candidate.parquet`), and any interval can be recomputed from the saved scores.
+2. **No leakage.** Nothing fitted or chosen uses validation or test labels, or anything dated after the issue. Test is not read.
+3. **The comparison is fair.** The experiment differs from its baseline only where the PR says it does: list every difference in dataset, steps, seed and settings.
+4. **Nothing else breaks.** `python -m pytest` passes on the branch, and the PR does not change what existing datasets, experiments or the baseline run.
+5. **The repo's rules hold.** No file a build or run has used is edited, and `per_candidate.parquet` and the `rule_links` columns are unchanged or the PR names who reads them.
 
 ## Notebooks
 
