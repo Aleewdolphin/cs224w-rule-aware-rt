@@ -1,0 +1,16 @@
+# Chain rules only (E30). A chain rule links f and g through a third function h (g -> h -> f), so its links join
+# functions that no single link of the code graph joins. Parallel rules, by contrast, link pairs that a one-link
+# rule already links, under a stricter condition. So this is the clean test of "shortcut links help RT".
+#   chain_only      chain rules only, confidence >= 0.10 (10 rules, about 398K links over the six repositories).
+#   chain_shuffled  chain_only with each issue's shortlist relabeled: the control.
+# Same dataset (dev6_2link) and recipe as two_link_rules. One seed each (seed 0), against R0.
+# SHARD "0/2" is chain_only, "1/2" is chain_shuffled.
+dataset: dev6_2link
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    chain_only: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain]}, sheet_id: E30, round: R2, baseline: R0}
+    chain_shuffled: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain], rule_shuffle_seed: 0}, sheet_id: E30, round: R2, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation
