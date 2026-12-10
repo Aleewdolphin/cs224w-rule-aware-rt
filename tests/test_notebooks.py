@@ -116,3 +116,21 @@ def test_notebook_04_experiment_loop_keeps_training_files_off_drive_unless_asked
     keep, save = cell.index("runs.keep_checkpoint(DRIVE, RUN_ID, best_path)"), cell.index("runs.save_run(DRIVE")
     clear = cell.index('runs.clear_checkpoints(DRIVE, RUN_ID, OUT_ROOT, keep=EXP["keep_checkpoint"])')
     assert space < train < keep < save < clear
+
+
+def test_notebook_04_sampler_defaults_are_the_fixed_settings_of_the_old_cells():
+    from rule_aware_rt import runs
+
+    code = [s for kind, s in sources(ROOT / "notebooks" / "04_rt_finetune.ipynb") if kind == "code"]
+    old = "\n".join(s for s in code if s.startswith("if EXPERIMENT is None:"))
+    d = runs.SAMPLER_DEFAULTS
+    assert f"local_ctx_size_list={d['train_local_ctx']}, bfs_width_list={d['train_bfs_width']}" in old
+    assert f"prefer_latest_list={d['train_prefer_latest']}" in old
+    assert f"eval_lcs_bw_pl_grid=[({d['local_ctx']}, {d['bfs_width']}, {d['prefer_latest']})]" in old
+    assert f"local_ctx_size={d['local_ctx']}, bfs_width={d['bfs_width']}, prefer_latest={d['prefer_latest']}" in old
+    assert "num_walks=10_000" in old and d["num_walks"] == 10_000
+    loop = next(s for s in code if "while STATE[\"next\"] is not None" in s)
+    for used in ('SAMPLER["train_local_ctx"]', 'SAMPLER["train_bfs_width"]', 'SAMPLER["train_prefer_latest"]',
+                 'eval_lcs_bw_pl_grid=[(SAMPLER["local_ctx"]', 'num_walks=SAMPLER["num_walks"]',
+                 'local_ctx_size=SAMPLER["local_ctx"]'):
+        assert used in loop, used

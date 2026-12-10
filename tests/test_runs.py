@@ -743,3 +743,38 @@ def test_low_drive_space_is_said_before_training(tmp_path, monkeypatch):
     monkeypatch.setattr(runs.shutil, "disk_usage", lambda path: type("u", (), {"free": 0.4e9})())
     line = runs.drive_space_line(tmp_path)
     assert line.startswith("Drive free space: 0.4 GB. WARNING") and "without an error" in line
+
+
+def test_sampler_block_is_optional_and_leaves_old_config_hashes_alone(world):
+    exp = runs.load_experiment("exp", world["root"])
+    assert "sampler" not in exp and "sampler" not in runs.config_of(exp)
+    assert runs.sampler_settings(exp) == runs.SAMPLER_DEFAULTS
+    real = {"dataset": "tiny", "model": {"init": "rt-j", "steps": 10}, "grid": world["exp"]["grid"]}
+    (world["root"] / "experiments" / "real.yaml").write_text(yaml.safe_dump(real))
+    base = runs.load_experiment("real", world["root"])
+    (world["root"] / "experiments" / "wide.yaml").write_text(yaml.safe_dump({**real, "sampler": {"local_ctx": 1024, "bfs_width": 8}}))
+    wide = runs.load_experiment("wide", world["root"])
+    s = runs.sampler_settings(wide)
+    assert s["local_ctx"] == 1024 and s["bfs_width"] == 8 and s["num_walks"] == runs.SAMPLER_DEFAULTS["num_walks"]
+    assert runs.config_hash(runs.config_of(wide)) != runs.config_hash(runs.config_of(base)), "a new sampler is a new config"
+
+
+@pytest.mark.parametrize("block, match", [
+    ({"bfs_widht": 8}, "unknown keys"), ({"local_ctx": 0}, "local_ctx"), ({"prefer_latest": "yes"}, "prefer_latest"),
+    ({"train_bfs_width": 8}, "train_bfs_width"), ({"train_prefer_latest": [1]}, "train_prefer_latest"), ([1], "mapping")])
+def test_bad_sampler_settings_are_refused(world, block, match):
+    real = {"dataset": "tiny", "model": {"init": "rt-j", "steps": 10}, "grid": world["exp"]["grid"], "sampler": block}
+    (world["root"] / "experiments" / "bad.yaml").write_text(yaml.safe_dump(real))
+    with pytest.raises(PipelineError, match=match):
+        runs.load_experiment("bad", world["root"])
+
+
+def test_the_stub_model_takes_no_sampler_settings(world):
+    with pytest.raises(PipelineError, match="stub"):
+        runs.load_experiment(write_experiment(world, "stubs", sampler={"local_ctx": 512}), world["root"])
+
+
+def test_every_experiment_file_in_the_checkout_loads():
+    root = Path(__file__).resolve().parents[1]
+    for path in sorted((root / "experiments").glob("*.yaml")):
+        runs.load_experiment(path.stem, root)

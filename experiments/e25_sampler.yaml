@@ -1,0 +1,23 @@
+# E25: sampler settings, setting A "whole context by BFS" (local_ctx 1024). Settings only, no model code.
+# At notebook 04's scoring settings (local context 256 of 1024 cells, BFS width 32) only 0.71% of a target's own
+# chain rule links in its issue enter the context; with local_ctx 1024 it is 4.0% (counts in
+# notes/experiments/E25_sampler_settings.md). A new sampler changes the plain baseline too, so the comparison is
+# plain against rules under the same sampler, with a shuffled control.
+#   plain          no rule tables
+#   chain_only     chain rules, confidence >= 0.10 (as E30's chain_only)
+#   chain_shuffled chain_only with each issue's shortlist relabeled: the control
+# Training draws local_ctx 1024 only (it drew 128/256/512/1024 before), so training contexts match scoring.
+# Same 1024-cell context as R0: GPU memory unchanged (about 75 of 80 GB on an H100).
+# Runs are numbered arms first, then seeds: SHARD "0/3" is plain, "1/3" chain_only, "2/3" chain_shuffled.
+dataset: dev6_2link
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+sampler: {local_ctx: 1024, train_local_ctx: [1024]}
+baseline_arm: plain
+grid:
+  arm:
+    plain: {view: {tables: plain}, sheet_id: E25, round: R2, baseline: R0}
+    chain_only: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain]}, sheet_id: E25, round: R2, baseline: R0}
+    chain_shuffled: {view: {tables: rules, rule_min_conf: 0.10, rule_shapes: [chain], rule_shuffle_seed: 0}, sheet_id: E25, round: R2, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation

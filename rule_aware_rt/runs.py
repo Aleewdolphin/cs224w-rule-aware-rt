@@ -329,6 +329,43 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
 VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed"}
+# How RT's sampler picks the rows of a context (E25). Optional `sampler:` block of an experiment file; every key is
+# optional and these defaults are exactly what notebook 04 always used. A file without the block keeps its config
+# hash (the block enters config_of only when the file has it).
+#   local_ctx, bfs_width, prefer_latest: scoring and checkpoint selection (RT's evaluator takes one of each)
+#   num_walks: scoring only (checkpoint selection keeps RT's trainer default of 1,000)
+#   train_local_ctx, train_bfs_width, train_prefer_latest: lists; each training context draws one value from each
+#     (local context sizes above model.ctx are dropped, as before)
+SAMPLER_DEFAULTS = {"local_ctx": 256, "bfs_width": 32, "prefer_latest": True, "num_walks": 10_000,
+                    "train_local_ctx": [128, 256, 512, 1024], "train_bfs_width": [16, 64, 256],
+                    "train_prefer_latest": [False, True]}
+
+
+def sampler_settings(exp: dict) -> dict:
+    """The sampler settings of a loaded experiment: its `sampler:` block over SAMPLER_DEFAULTS."""
+    return {**SAMPLER_DEFAULTS, **(exp.get("sampler") or {})}
+
+
+def _check_sampler(block, name: str) -> dict:
+    where = f"experiments/{name}.yaml, sampler"
+    if not isinstance(block, dict):
+        raise PipelineError(f"{where}: must be a mapping of {sorted(SAMPLER_DEFAULTS)}")
+    unknown = set(block) - set(SAMPLER_DEFAULTS)
+    if unknown:
+        raise PipelineError(f"{where}: unknown keys {sorted(unknown)}; allowed: {sorted(SAMPLER_DEFAULTS)}")
+    positive = lambda v: isinstance(v, int) and not isinstance(v, bool) and v > 0
+    for key, value in block.items():
+        if key == "prefer_latest":
+            ok = isinstance(value, bool)
+        elif key == "train_prefer_latest":
+            ok = isinstance(value, list) and bool(value) and all(isinstance(v, bool) for v in value)
+        elif key.startswith("train_"):
+            ok = isinstance(value, list) and bool(value) and all(positive(v) for v in value)
+        else:
+            ok = positive(value)
+        if not ok:
+            raise PipelineError(f"{where}.{key}: {value!r} is not valid (default {SAMPLER_DEFAULTS[key]!r})")
+    return dict(block)
 # Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
 #   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
@@ -349,7 +386,7 @@ def load_experiment(name: str, root: Path) -> dict:
         have = sorted(p.stem for p in (Path(root) / "experiments").glob("*.yaml"))
         raise PipelineError(f"no experiments/{name}.yaml in this checkout. Experiments here: {', '.join(have) or 'none'}")
     exp = yaml.safe_load(path.read_text()) or {}
-    unknown = set(exp) - {"dataset", "smoke", "model", "grid", "baseline_arm", "outcome", "cache", "description",
+    unknown = set(exp) - {"dataset", "smoke", "model", "sampler", "grid", "baseline_arm", "outcome", "cache", "description",
                           *CHECKPOINT_SWITCHES, *SHEET_KEYS}
     if unknown:
         raise PipelineError(f"experiments/{name}.yaml: unknown keys {sorted(unknown)}")
@@ -361,6 +398,10 @@ def load_experiment(name: str, root: Path) -> dict:
     if unknown:
         raise PipelineError(f"experiments/{name}.yaml: unknown model keys {sorted(unknown)}")
     exp["name"], exp["model"], exp["smoke"] = name, model, bool(exp.get("smoke", False))
+    if "sampler" in exp:   # left out when absent, so config_of (and the config hash) of older files do not change
+        exp["sampler"] = _check_sampler(exp["sampler"], name)
+        if exp["model"]["init"] == "stub":
+            raise PipelineError(f"experiments/{name}.yaml: the stub model samples no contexts; drop `sampler:`")
     for key in CHECKPOINT_SWITCHES:   # where checkpoints go; they change no score, so they are not part of config_of
         if not isinstance(exp.setdefault(key, False), bool):
             raise PipelineError(f"experiments/{name}.yaml: `{key}` must be true or false")
@@ -416,7 +457,7 @@ def _sheet_value(value) -> str | None:
 
 def config_of(exp: dict) -> dict:
     """The part of an experiment file that decides what a run does (everything except notes filled in afterwards)."""
-    return {k: exp[k] for k in ("dataset", "smoke", "model", "grid", "baseline_arm") if k in exp}
+    return {k: exp[k] for k in ("dataset", "smoke", "model", "sampler", "grid", "baseline_arm") if k in exp}
 
 
 def config_hash(config: dict) -> str:

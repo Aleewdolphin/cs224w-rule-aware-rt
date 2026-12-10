@@ -429,10 +429,19 @@ assert _settings and _load and _loop
 # The same training call as the legacy cell, with three things taken from the experiment instead of fixed:
 # the seed, the local context sizes (none above the context size), and which repositories are trained on.
 EXP_TRAIN = swap(TRAIN_BODY, "swa_momentum=0.9999, seed=0,", "swa_momentum=0.9999, seed=SEED,")
-EXP_TRAIN = swap(EXP_TRAIN, "local_ctx_size_list=[128, 256, 512, 1024]", "local_ctx_size_list=[c for c in (128, 256, 512, 1024) if c <= CTX]")
+EXP_TRAIN = swap(EXP_TRAIN, "local_ctx_size_list=[128, 256, 512, 1024], bfs_width_list=[16, 64, 256],\n    prefer_latest_list=[False, True],",
+                 'local_ctx_size_list=[c for c in SAMPLER["train_local_ctx"] if c <= CTX], bfs_width_list=SAMPLER["train_bfs_width"],\n'
+                 '    prefer_latest_list=SAMPLER["train_prefer_latest"],')
+# E25: the experiment's sampler settings (runs.SAMPLER_DEFAULTS reproduce the fixed values above) for checkpoint
+# selection inside training and for scoring
+EXP_TRAIN = swap(EXP_TRAIN, "eval_lcs_bw_pl_grid=[(256, 32, True)],",
+                 'eval_lcs_bw_pl_grid=[(SAMPLER["local_ctx"], SAMPLER["bfs_width"], SAMPLER["prefer_latest"])],')
 EXP_TRAIN = swap(EXP_TRAIN, 'TASKS = [(f"grepo-{r}", "candidate-changed") for r in REPOS]',
                  'TASKS = [(f"grepo-{r}", "candidate-changed") for r in TRAIN_REPOS]')
 EXP_SCORE_DEFS = swap(SCORE_DEFS, "shuffle_seed=0, context_seed=0,", "shuffle_seed=0, context_seed=EVAL_SEED,")
+EXP_SCORE_DEFS = swap(EXP_SCORE_DEFS, "local_ctx_size=256, bfs_width=32, prefer_latest=True,\n        num_walks=10_000,",
+                      'local_ctx_size=SAMPLER["local_ctx"], bfs_width=SAMPLER["bfs_width"], prefer_latest=SAMPLER["prefer_latest"],\n'
+                      '        num_walks=SAMPLER["num_walks"],')
 
 md(r"""
 ## Experiment mode: every run of the experiment
@@ -482,6 +491,9 @@ if EXPERIMENT is not None:
             else:
                 # ---- train
                 CTX, EVAL_SEED = EXP["model"]["ctx"], EXP["model"]["eval_seed"]
+                SAMPLER = runs.sampler_settings(EXP)   # defaults: the fixed settings of section 4 and 5
+                if "sampler" in EXP:
+                    say(f"sampler settings: {SAMPLER}")
                 PRE = str(SCRATCH / "rt_pre" / (f"{DS['name']}_{INFO['view']}" + ("_smoke" if EXP["smoke"] else "")).replace(">=", "-ge-").replace("[", "-").replace("]", "").replace("+", "-"))
 __PREPROCESS__
                 TRAIN_ROWS = int(sum(len(pd.read_parquet(DATA / "relbench" / f"grepo-{r}" / "tasks" / "candidate-changed" / "train.parquet")) for r in TRAIN_REPOS))
