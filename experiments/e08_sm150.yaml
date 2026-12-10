@@ -8,7 +8,7 @@ smoke: false
 model: {init: rt-j, train: true, ctx: 1024, passes: 2.4, select_by: val_auroc, eval_seed: 0}
 grid:
   arm:
-    plain: {view: {tables: plain}}
+    plain: {view: {tables: plain}, sheet_id: E08, round: R1, baseline: R0}
   seed: [0]
 baseline_arm: plain
 resume_on_drive: true       # a Colab tab that closes resumes where it stopped (Run all again)
