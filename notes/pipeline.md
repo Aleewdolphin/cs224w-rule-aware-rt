@@ -78,6 +78,8 @@ The first builds one repository; the second builds every repository named in `co
 
 You see one line per repository as it finishes (`ok` / `FAILED`, minutes), then per repository: issues per split, shortlist coverage (the ceiling on recall), TF-IDF validation Recall@10, and how many non-test paths contain "test". Look at these before going on. The executed notebook is saved as `notebooks/runs/<repo>.ipynb`.
 
+To try another shortlist, add `--shortlist smoothing-<N>` (the top N by graph smoothing) or `--shortlist tfidf-<N>` (the top N by TF-IDF) to these commands and to the `--rules` command of section 2. Those exports are named `<repo>_<date>-<shortlist>_<commit>`, their rule build `<pool>-<shortlist>_<date>_<commit>`, and the executed notebooks `notebooks/runs/<repo>-<shortlist>.ipynb` and `notebooks/runs/03_<pool>-<shortlist>.ipynb`; they are never mixed up with the proposal's shortlist. A new shortlist means a new fingerprint.
+
 Builds stay on your machine (in `data/builds/`, or `$CS224W_WORK`) until you publish them. Raw downloads go to `data/grepo/` (or `$GREPO_DATA`).
 
 ## 2. Mine rules and name the dataset (laptop, no GPU)

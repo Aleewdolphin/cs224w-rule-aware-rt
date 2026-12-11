@@ -121,6 +121,7 @@ def test_run_and_build_ids_carry_the_commit():
     assert runs.run_id("pilot_rules", "plain", 0, {**GIT, "dirty": True}) == "pilot_rules__plain__s0__ab12cd3-dirty"
     assert runs.build_id("twine", GIT, "2026-11-10") == "twine_2026-11-10_ab12cd3"
     assert runs.repo_of_export("filesystem_spec_2026-11-10_ab12cd3") == "filesystem_spec"
+    assert runs.repo_of_export("filesystem_spec_2026-11-10-smoothing-300_ab12cd3") == "filesystem_spec"
     with pytest.raises(PipelineError):
         runs.run_id("bad__name", "plain", 0, GIT)
 

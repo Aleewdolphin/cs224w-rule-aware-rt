@@ -1,0 +1,11 @@
+# e08_sm200 again with seeds 1 and 2 (seed 0 is e08_sm200), compared with r0_seeds.
+dataset: dev6-sm200
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, passes: 2.4, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}, sheet_id: E08, round: R1, baseline: R0}
+  seed: [1, 2]
+baseline_arm: plain
+resume_on_drive: true
+outcome:                     # filled in after evaluation
