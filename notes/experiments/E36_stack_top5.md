@@ -76,8 +76,9 @@ same, so nothing in it reads a label. The anchor columns use only call edges tha
   real preprocessing (RT 1.11.0) read it: 10 tables with `shared_state`, no `previous_version_id`, and all five new
   numbers as columns of `candidates`. The issue loop's loader and RT's sampler then served 10 training issues and
   every validation issue, each row on its own node with its own label. RT-J's forward pass through the issue loop's
-  scorer gave finite scores on twine. Done for twine, jupyter-ai and dynaconf when this note was written; attrs, flask
-  and poetry were still preprocessing (CPU is slow for them). The log is `/workspace/stack/check.log` on pod-top5.
+  scorer gave finite scores on twine (8 rows; the other repositories had no forward pass). All six repositories
+  passed (824 training and 104 validation issues loaded); the log, `/workspace/stack/check.log` on pod-top5, ends
+  with `STACK_POD_CHECK_OK`. The check ran at the commit before this note; only this note changed after it.
 
 ## Not yet known
 
