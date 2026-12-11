@@ -1,0 +1,15 @@
+# Seeds 1 and 2 of the two link experiments whose seed 0 came closest to the win rule on Dec 10:
+#   shared_state     E15, data-flow links: seed 0 0.436 against R0 0.407 (+0.028, paired 95% interval -0.003 to +0.065)
+#   no_prev_version  E14, previous-version link dropped: seed 0 0.428 (+0.021, -0.017 to +0.061)
+# Same dataset and recipe as e15_dataflow_links and e14_drop_prev_version. Compared with R0 seed by seed
+# (R0's seeds 1 and 2 are the r0_seeds runs: 0.377 and 0.404).
+# SHARD "0/4" shared_state seed 1, "1/4" shared_state seed 2, "2/4" no_prev_version seed 1, "3/4" no_prev_version seed 2.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    shared_state: {view: {tables: plain, extra_links: [shared_state]}, sheet_id: E15, round: R2, baseline: R0}
+    no_prev_version: {view: {tables: plain, drop_links: [previous_version]}, sheet_id: E14, round: R2, baseline: R0}
+  seed: [1, 2]
+outcome:                     # filled in after evaluation
