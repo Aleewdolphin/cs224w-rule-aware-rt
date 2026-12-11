@@ -328,7 +328,18 @@ def fetch_build(zip_path: Path, sha256: str | None = None, into: Path | None = N
 
 MODEL_DEFAULTS = {"init": "rt-j", "train": True, "ctx": 1024, "steps": None, "passes": None,
                   "select_by": "val_auroc", "eval_seed": 0}
-VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed"}
+VIEW_KEYS = {"tables", "rule_min_conf", "rule_shapes", "rule_shuffle_seed", *("drop_links", "extra_links",
+                                                                             "extra_links_shuffle_seed")}
+# Link changes a view may make to the graph RT reads, on top of `tables` (E14, E15; notes/experiments/). All are
+# optional and absent by default, so a view without them is assembled, labelled and hashed exactly as before.
+#   drop_links: [previous_version]       the version -> previous version link goes: the `previous_version_id` column
+#                                        and its foreign key leave files, classes and functions
+#   drop_links: [calls, cochange, ...]   a link table goes from the data and the manifest
+#   extra_links: [shared_state]          approximate data-flow links built from the code (rule_aware_rt/dataflow.py)
+#   extra_links_shuffle_seed: 0          the control: those links shuffled within each class (or file) version
+PREVIOUS_VERSION = "previous_version"
+DROPPABLE_TABLES = ("calls", "instantiates", "inherits", "cochange")
+EXTRA_LINKS = ("shared_state",)
 # Both default to false: training files stay on Colab's disk and only scores, log and run.json go to Drive.
 #   keep_checkpoint: true   copy the selected checkpoint (about 160 MB) into the run folder
 #   resume_on_drive: true   train inside the run folder on Drive, so a disconnected run resumes (about 2 GB while it trains)
@@ -426,12 +437,14 @@ def load_experiment(name: str, root: Path) -> dict:
         if set(cfg or {}) - {"view", "train", *SHEET_KEYS} or set(view) - VIEW_KEYS or view.get("tables") not in ("plain", "rules"):
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: write `view: {{tables: plain}}` or "
                                 "`view: {tables: rules, rule_min_conf: 0.1}` (optional: rule_shapes: [...], "
-                                "rule_shuffle_seed: 0)")
+                                "rule_shuffle_seed: 0, drop_links: [...], extra_links: [...], "
+                                "extra_links_shuffle_seed: 0)")
         try:
             check_shuffle_seed(view)
+            check_links(view)
         except PipelineError as err:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: {err}") from None
-        if view["tables"] == "plain" and len(view) > 1:
+        if view["tables"] == "plain" and set(view) & {"rule_min_conf", "rule_shapes", "rule_shuffle_seed"}:
             raise PipelineError(f"experiments/{name}.yaml, arm {arm}: a plain view takes no rule settings")
         if "train" in (cfg or {}):
             cfg["train"] = _check_train(cfg["train"], f"experiments/{name}.yaml, arm {arm}, train")
@@ -632,20 +645,41 @@ def check_shuffle_seed(view: dict) -> None:
         raise PipelineError(f"rule_shuffle_seed must be a whole number >= 0, not {seed!r}")
 
 
+def check_links(view: dict) -> None:
+    """`drop_links`, `extra_links` and `extra_links_shuffle_seed`: known names, and a seed only with links to shuffle."""
+    drop, extra = view.get("drop_links"), view.get("extra_links")
+    for key, value, known in (("drop_links", drop, (PREVIOUS_VERSION, *DROPPABLE_TABLES)), ("extra_links", extra, EXTRA_LINKS)):
+        if value is None:
+            continue
+        if not isinstance(value, list) or not value or len(set(value)) != len(value) or set(value) - set(known):
+            raise PipelineError(f"{key} must be a non-empty list of different names from {list(known)}, not {value!r}")
+    seed = view.get("extra_links_shuffle_seed")
+    if seed is not None:
+        if not extra:
+            raise PipelineError("extra_links_shuffle_seed shuffles the extra links, so it needs `extra_links: [...]`")
+        if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+            raise PipelineError(f"extra_links_shuffle_seed must be a whole number >= 0, not {seed!r}")
+
+
 def view_label(view: dict, manifest: dict | None = None) -> str:
-    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`.
+    """A view as one short word: `plain`, `rules>=0.1`, `rules>=0.1[chain+parallel]`, `rules>=0.1+shuffle0`,
+    `plain-previous_version` (a link dropped), `plain+shared_state`, `plain+shared_state_shuffle0`.
 
     The label names the run's view in run.json and names notebook 04's preprocessing folder, so every setting
-    that changes the rule tables must show in it (a shuffled view must never reuse the real view's folder)."""
+    that changes the tables must show in it (a shuffled view must never reuse the real view's folder)."""
+    links = "".join(f"-{d}" for d in sorted(view.get("drop_links") or []))
+    links += "".join(f"+{x}" for x in sorted(view.get("extra_links") or []))
+    if view.get("extra_links_shuffle_seed") is not None:
+        links += f"_shuffle{view['extra_links_shuffle_seed']}"
     if view["tables"] == "plain":
-        return "plain"
+        return "plain" + links
     conf = view.get("rule_min_conf")
     if conf is None and manifest is not None:
         conf = manifest["chosen"]["min_std_confidence"]
     shapes = view.get("rule_shapes")
     seed = view.get("rule_shuffle_seed")
     return (f"rules>={conf}" + (f"[{'+'.join(sorted(shapes))}]" if shapes else "")
-            + (f"+shuffle{seed}" if seed is not None else ""))
+            + (f"+shuffle{seed}" if seed is not None else "") + links)
 
 
 def shuffle_rule_links(links, candidates, seed: int):
@@ -722,6 +756,48 @@ def apply_view(rules, links, view: dict, manifest: dict, candidates=None):
     return rules, links
 
 
+def apply_link_view(out: Path, view: dict) -> dict:
+    """Make a view's link changes in one assembled repository folder (`<dest>/relbench/grepo-<repo>/`), in place.
+
+    `drop_links` removes a link from the parquet data AND from manifest.yaml, so RT's preprocessing never sees it;
+    `extra_links` writes the new table and adds it to the manifest with its foreign keys to `functions`.
+    Returns counts for the record: {"dropped": {...}, "shared_state": n links, ...}. No link keys: nothing changes."""
+    import pandas as pd
+
+    drop, extra = view.get("drop_links") or [], view.get("extra_links") or []
+    if not drop and not extra:
+        return {}
+    db, counts = out / "db", {}
+    man = yaml.safe_load((out / "manifest.yaml").read_text())
+    for name in drop:
+        if name == PREVIOUS_VERSION:
+            for table, spec in man["tables"].items():
+                if "previous_version_id" in (spec.get("fkeys") or {}):
+                    del spec["fkeys"]["previous_version_id"]
+                    df = pd.read_parquet(db / f"{table}.parquet")
+                    df.drop(columns="previous_version_id").to_parquet(db / f"{table}.parquet", index=False)
+                    counts.setdefault("previous_version_id dropped", []).append(table)
+        else:
+            if name not in man["tables"]:
+                raise PipelineError(f"drop_links: {out.name} has no table {name!r}")
+            del man["tables"][name]
+            (db / f"{name}.parquet").unlink()
+            counts.setdefault("tables dropped", []).append(name)
+    if "shared_state" in extra:
+        from rule_aware_rt import dataflow
+
+        links, stats = dataflow.build_shared_state(pd.read_parquet(db / "functions.parquet"))
+        if view.get("extra_links_shuffle_seed") is not None:
+            links = dataflow.shuffle_shared_state(links, pd.read_parquet(db / "functions.parquet"),
+                                                  view["extra_links_shuffle_seed"])
+        links.to_parquet(db / f"{dataflow.SHARED_STATE}.parquet", index=False)
+        man["tables"][dataflow.SHARED_STATE] = json.loads(json.dumps(dataflow.SHARED_STATE_TABLE))
+        counts["shared_state"] = len(links)
+        counts["shared_state_unparsed"] = stats["unparsed"]
+    (out / "manifest.yaml").write_text(yaml.safe_dump(man, sort_keys=False))
+    return counts
+
+
 def _apply_smoke(folder: Path) -> None:
     """Keep about 20 issues of an assembled export (the last training issues, the first validation and test issues)."""
     import pandas as pd
@@ -754,6 +830,7 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
     import pandas as pd
 
     check_shuffle_seed(view)
+    check_links(view)
     exports, rule_folder, manifest = dataset_builds(dataset, drive)
     if view["tables"] == "rules" and rule_folder is None:
         raise PipelineError(f"dataset {dataset['name']} has no rule build, so it has no rules view")
@@ -779,6 +856,9 @@ def assemble_dataset(dataset: dict, view: dict, dest: Path, drive: Path, smoke: 
             man["tables"].update(json.loads(json.dumps(RULE_TABLES)))
             (out / "manifest.yaml").write_text(yaml.safe_dump(man, sort_keys=False))
             counts[repo] = {"rules": len(rules), "rule_links": len(links)}
+        link_counts = apply_link_view(out, view)
+        if link_counts:
+            counts.setdefault(repo, {}).update(link_counts)
         if smoke:
             _apply_smoke(out)
     label = view_label(view, manifest)

@@ -1,0 +1,24 @@
+# E15 (team sheet, "Next experiments"): data-flow links between functions.
+# Question: do functions that share data (one writes `self.x`, another reads it) change together beyond the links
+# RT already has, and does RT rank better when it can read those links?
+# Arms:
+#   shared_state           plain RT plus one new link table, `shared_state` (writer -> reader, the names in a text
+#                          cell), built from the function code with Python's ast (rule_aware_rt/dataflow.py)
+#   shared_state_shuffled  the control: the same links shuffled within each class version (each class's functions
+#                          relabeled by one random permutation), so "same class" is kept and "which two share state"
+#                          is random
+# Comparison: R0, dev6_rules' plain run (validation Recall@10 0.407 seed 0; 0.396 over 3 seeds), the same recipe, and
+# the shuffled arm (the sheet's decision rule needs both).
+# Runs are numbered arms first, then seeds: run 0 = shared_state seed 0, run 1 = shared_state_shuffled seed 0.
+# SHARD "i/n" runs run k when k % n == i: two tabs with SHARD "0/2" and "1/2" run one arm each.
+# Count gate (laptop, validation only, no model), limits and commands: notes/experiments/E15_dataflow_links.md.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    shared_state: {view: {tables: plain, extra_links: [shared_state]}, sheet_id: E15, round: R2, baseline: R0}
+    shared_state_shuffled: {view: {tables: plain, extra_links: [shared_state], extra_links_shuffle_seed: 0}, sheet_id: E15, round: R2, baseline: R0}
+  seed: [0]
+resume_on_drive: true       # a Colab tab that closes resumes where it stopped (Run all again)
+outcome:                     # filled in after evaluation
