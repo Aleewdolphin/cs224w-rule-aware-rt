@@ -1,0 +1,32 @@
+# E36 (round R3), the MAIN run: the five changes that looked best on Dec 10, all in one model, trained for 1,440
+# updates. Baseline: R0 (plain RT, dev6, 960 updates: validation Recall@10 0.407 seed 0, 0.396 over 3 seeds).
+# The 1.5x training length (1,440 updates) is Abe's intuition, not a tuned value: the issue-level runs were still
+# improving at 960 updates. It means this run is not like-for-like with R0's 960 updates.
+# (Five of the six issue-level runs picked their best checkpoint at step 920 or later of 960.)
+# One arm:
+#   stack5  all five together:
+#     1. E01  issue-level training: each step takes all candidates of a few whole issues, standard loss
+#             (`train: {loop: issue, task_loss: bce}`, rule_aware_rt/issue_training.py)
+#     2. E15  one more link table, `shared_state`: function A writes `self.x`, function B reads it
+#             (`extra_links: [shared_state]`, rule_aware_rt/dataflow.py)
+#     3. E14  the link from each function / class / file version to its previous version is taken away
+#             (`drop_links: [previous_version]`)
+#     4. E16  two more numbers on each candidate: emb_score (MiniLM cosine between issue text and function code)
+#             and emb_rank (`emb_column: true`, rule_aware_rt/emb_column.py)
+#     5. E11  three more numbers on each candidate, its place relative to the issue's top-10 text hits: anchor_hops,
+#             anchor_same_file, anchor_best_neighbour (`anchor_columns: true`, rule_aware_rt/candidate_columns.py)
+# Same as R0 otherwise: dataset dev6 (the same 824 training and 104 validation issues and the same 150-candidate
+# TF-IDF shortlist; no change adds or removes a candidate), context 1024, selection by validation AUROC.
+# No new build: all four data changes are view keys, applied when notebook 04 puts the dataset together.
+# No control arm here (no shuffled columns or links): a gain cannot be credited to any one of the five from this
+# file. The fallback at 960 updates, with a per-candidate-training arm, is experiments/stack_top5.yaml.
+# SHARD "0/3" seed 0, "1/3" seed 1, "2/3" seed 2 (one run per machine).
+# Details, input commits, checks and what is not yet known: notes/experiments/E36_stack_top5.md
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 1440, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    stack5: {view: {tables: plain, drop_links: [previous_version], extra_links: [shared_state], emb_column: true, anchor_columns: true}, train: {loop: issue, task_loss: bce}, sheet_id: E36, round: R3, baseline: R0}
+  seed: [0, 1, 2]
+outcome:                     # filled in after evaluation

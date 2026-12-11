@@ -1,0 +1,34 @@
+# E36 (round R3), the FALLBACK at R0's training length: the five changes that looked best on Dec 10, all in one
+# model, 960 updates. Baseline: R0 (plain RT, dev6, 960 updates: validation Recall@10 0.407 seed 0, 0.396 over
+# 3 seeds). The main run is experiments/stack_top5_1440.yaml (the same stack5 arm, 1,440 updates).
+# Arms:
+#   stack5       all five together:
+#     1. E01  issue-level training: each step takes all candidates of a few whole issues, standard loss
+#             (`train: {loop: issue, task_loss: bce}`, rule_aware_rt/issue_training.py)
+#     2. E15  one more link table, `shared_state`: function A writes `self.x`, function B reads it
+#             (`extra_links: [shared_state]`, rule_aware_rt/dataflow.py)
+#     3. E14  the link from each function / class / file version to its previous version is taken away
+#             (`drop_links: [previous_version]`)
+#     4. E16  two more numbers on each candidate: emb_score (MiniLM cosine between issue text and function code)
+#             and emb_rank (`emb_column: true`, rule_aware_rt/emb_column.py)
+#     5. E11  three more numbers on each candidate, its place relative to the issue's top-10 text hits: anchor_hops,
+#             anchor_same_file, anchor_best_neighbour (`anchor_columns: true`, rule_aware_rt/candidate_columns.py)
+#   stack4_data  the four data changes (2 to 5) with RT's own trainer, which samples candidates one at a time, as
+#                R0 does (no `train:` block). stack5 against stack4_data is what issue-level training adds on top
+#                of the data changes; stack4_data against R0 is what the four data changes add together.
+# Same as R0 otherwise: dataset dev6 (the same 824 training and 104 validation issues and the same 150-candidate
+# TF-IDF shortlist; no change adds or removes a candidate), context 1024, 960 updates, selection by validation AUROC.
+# No new build: all four data changes are view keys, applied when notebook 04 puts the dataset together.
+# No control arm here (no shuffled columns or links): a gain cannot be credited to any one of the four data changes.
+# SHARD "i/6", one run per machine, in the order arm (as listed) then seed:
+#   0/6 stack5 s0, 1/6 stack5 s1, 2/6 stack5 s2, 3/6 stack4_data s0, 4/6 stack4_data s1, 5/6 stack4_data s2.
+# Details, input commits, checks and what is not yet known: notes/experiments/E36_stack_top5.md
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    stack5: {view: {tables: plain, drop_links: [previous_version], extra_links: [shared_state], emb_column: true, anchor_columns: true}, train: {loop: issue, task_loss: bce}, sheet_id: E36, round: R3, baseline: R0}
+    stack4_data: {view: {tables: plain, drop_links: [previous_version], extra_links: [shared_state], emb_column: true, anchor_columns: true}, sheet_id: E36, round: R3, baseline: R0}
+  seed: [0, 1, 2]
+outcome:                     # filled in after evaluation
