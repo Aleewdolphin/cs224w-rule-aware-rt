@@ -1,0 +1,15 @@
+# Seed 2 of the two issue-level arms that came closest on seeds 0 and 1 (e01_e03_issue_loss, Dec 10):
+#   issue_bce       E01: 0.424 and 0.421 against R0's 0.407 and 0.377; 2-seed mean +0.031 (paired 95% interval -0.012 to +0.074)
+#   issue_listwise  E02: seed 0 0.433
+# Same dataset, recipe and budget (960 updates). Compared with R0 seed by seed (R0 seed 2 is r0_seeds__plain__s2__b8d0d7c, 0.404).
+# SHARD "0/2" issue_bce seed 2, "1/2" issue_listwise seed 2.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    issue_bce: {view: {tables: plain}, train: {loop: issue, task_loss: bce}, sheet_id: E01, round: R3, baseline: R0}
+    issue_listwise: {view: {tables: plain}, train: {loop: issue, task_loss: bce+listwise}, sheet_id: E02, round: R3, baseline: E01}
+  seed: [2]
+baseline_arm: issue_bce
+outcome:                     # filled in after evaluation
