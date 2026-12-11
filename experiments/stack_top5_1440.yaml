@@ -24,6 +24,7 @@
 # Details, input commits, checks and what is not yet known: notes/experiments/E36_stack_top5.md
 dataset: dev6
 smoke: false
+keep_checkpoint: true   # the selected checkpoint (about 160 MB) is copied into each run folder, so the model can be scored again later without retraining
 model: {init: rt-j, train: true, ctx: 1024, steps: 1440, select_by: val_auroc, eval_seed: 0}
 grid:
   arm:
