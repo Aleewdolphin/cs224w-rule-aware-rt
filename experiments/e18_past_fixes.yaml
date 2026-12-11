@@ -1,0 +1,19 @@
+# E18 (round R4): do functions fixed before get fixed again, and does RT use that? `past_fixes: true` adds one number
+# to each `candidates` row (rule_aware_rt/candidate_columns.py): how many earlier TRAINING issues had a fix that
+# changed this function's lineage (an earlier version of it) and was already done when this issue was filed (fix
+# commit time <= issue time). Only training gold is read, for every split, so no validation or test label enters.
+#   past_fixes           plain tables + past_fixes.
+#   past_fixes_shuffled  past_fixes permuted within each issue (column_shuffle_seed 0): the control.
+# Compare with R0 (plain tables, validation Recall@10 0.407, seed 0); the sheet's baseline (E11's arm or W3) is not
+# settled yet.
+# Runs are numbered arms first (in the order above), then seeds: run 0 past_fixes, run 1 past_fixes_shuffled.
+# SHARD "i/n" runs every run k with k % n == i: "0/2", "1/2" gives one run per machine.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    past_fixes: {view: {tables: plain, past_fixes: true}, sheet_id: E18, round: R4, baseline: R0}
+    past_fixes_shuffled: {view: {tables: plain, past_fixes: true, column_shuffle_seed: 0}, sheet_id: E18, round: R4, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation
