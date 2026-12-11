@@ -48,10 +48,34 @@ ARMS = {
     "twolink_shuffled": ["two_link_rules__twolink_shuffled__s0__8442f5a"],
     "allshapes": ["two_link_rules__allshapes__s0__8442f5a"],
     "chain_hi": ["chain_variants__chain_hi__s0__a18ae6f"],
-    "emb_col (E16)": ["e16_embedding_column__emb_col__s0__841bca0"],
-    "past_fixes (E18)": ["e18_past_fixes__past_fixes__s0__88d8eb2"],
-    "E25 plain": ["e25_sampler_bw8__plain__s0__aa64acc"],
-    "E25 chain_only": ["e25_sampler_bw8__chain_only__s0__aa64acc"],
+    "parallel_only": ["chain_variants__parallel_only__s0__a18ae6f"],
+    "parallel_shuffled": ["chain_variants__parallel_shuffled__s0__a18ae6f"],
+    "E01 issue_bce": ["e01_e03_issue_loss__issue_bce__s0__e3921f8", "e01_e03_issue_loss__issue_bce__s1__e3921f8",
+                      "e01_e02_seed2__issue_bce__s2__5e9797f"],
+    "E02 issue_listwise": ["e01_e03_issue_loss__issue_listwise__s0__e3921f8",
+                           "e01_e03_issue_loss__issue_listwise__s1__e3921f8",
+                           "e01_e02_seed2__issue_listwise__s2__5e9797f"],
+    "E03 issue_count": ["e01_e03_issue_loss__issue_count__s0__e3921f8", "e01_e03_issue_loss__issue_count__s1__e3921f8"],
+    "E03 issue_listwise_count": ["e01_e03_issue_loss__issue_listwise_count__s0__e3921f8",
+                                 "e01_e03_issue_loss__issue_listwise_count__s1__e3921f8"],
+    "E11 anchor": ["e11_anchor_columns__anchor__s0__88d8eb2"],
+    "E11 anchor_shuffled": ["e11_anchor_columns__anchor_shuffled__s0__88d8eb2"],
+    "E14 no_prev_version": ["e14_drop_prev_version__no_prev_version__s0__ee60ae8",
+                            "links_seeds__no_prev_version__s1__8cefde0", "links_seeds__no_prev_version__s2__8cefde0"],
+    "E15 shared_state": ["e15_dataflow_links__shared_state__s0__ee60ae8", "links_seeds__shared_state__s1__8cefde0",
+                         "links_seeds__shared_state__s2__8cefde0"],
+    "E15 shared_state_shuffled": ["e15_dataflow_links__shared_state_shuffled__s0__ee60ae8"],
+    "E16 emb_col": ["e16_embedding_column__emb_col__s0__841bca0", "e16_seeds__emb_col__s1__6cdc302",
+                    "e16_seeds__emb_col__s2__6cdc302"],
+    "E16 emb_col_permuted": ["e16_embedding_column__emb_col_permuted__s0__841bca0"],
+    "E18 past_fixes": ["e18_past_fixes__past_fixes__s0__88d8eb2"],
+    "E18 past_fixes_shuffled": ["e18_past_fixes__past_fixes_shuffled__s0__88d8eb2"],
+    "E25A plain": ["e25_sampler__plain__s0__aa64acc"],
+    "E25A chain_only": ["e25_sampler__chain_only__s0__aa64acc"],
+    "E25A chain_shuffled": ["e25_sampler__chain_shuffled__s0__aa64acc"],
+    "E25B plain": ["e25_sampler_bw8__plain__s0__aa64acc"],
+    "E25B chain_only": ["e25_sampler_bw8__chain_only__s0__aa64acc"],
+    "E25B chain_shuffled": ["e25_sampler_bw8__chain_shuffled__s0__aa64acc"],
     "E32 chain_cols": ["e32_rule_columns__chain_cols__s0__6ac9574"],
     "E32 chain_cols_shuffled": ["e32_rule_columns__chain_cols_shuffled__s0__6ac9574"],
     "E32 cols_only": ["e32_rule_columns__cols_only__s0__6ac9574"],
@@ -62,7 +86,12 @@ ARMS = {
 # (arm, baseline); every arm other than R0 is also compared with R0 on the seeds it has
 PAIRS = [
     ("rules>=0.05", "shuffled 0.05"), ("chain_only", "chain_shuffled"), ("sparse>=0.11", "sparse_shuffled"),
-    ("twolink", "twolink_shuffled"), ("E25 chain_only", "E25 plain"), ("E32 chain_cols", "E32 chain_cols_shuffled"),
+    ("twolink", "twolink_shuffled"), ("E25B chain_only", "E25B plain"),
+    ("E25B chain_only", "E25B chain_shuffled"), ("E25A chain_only", "E25A plain"), ("E25A chain_only", "E25A chain_shuffled"),
+    ("parallel_only", "parallel_shuffled"), ("E02 issue_listwise", "E01 issue_bce"), ("E03 issue_count", "E01 issue_bce"),
+    ("E03 issue_listwise_count", "E01 issue_bce"), ("E11 anchor", "E11 anchor_shuffled"),
+    ("E15 shared_state", "E15 shared_state_shuffled"), ("E16 emb_col", "E16 emb_col_permuted"),
+    ("E18 past_fixes", "E18 past_fixes_shuffled"), ("E32 chain_cols", "E32 chain_cols_shuffled"),
     ("E31 chain_only ctx2048", "E31 plain ctx2048"), ("E31 chain_shuffled ctx2048", "E31 plain ctx2048"),
     ("E31 chain_only ctx2048", "E31 chain_shuffled ctx2048"),
 ]
@@ -128,13 +157,26 @@ def main():
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
+    # runs in the folders that no arm above lists: grouped by <experiment>__<arm>, compared with R0 on their seeds
+    listed = {r for runs in ARMS.values() for r in runs if r}
+    auto = {}
+    for d in args.runs:
+        for p in sorted(Path(d).glob("*/per_candidate.parquet")):
+            parts = p.parent.name.split("__")
+            if p.parent.name in listed or len(parts) != 4 or not parts[2][1:].isdigit():
+                continue
+            auto.setdefault(f"auto {parts[0]}/{parts[1]}", {})[int(parts[2][1:])] = p.parent.name
+    for arm, by_seed in auto.items():
+        ARMS[arm] = [by_seed.get(s) for s in range(max(by_seed) + 1)]
+        print("not in the arm list, compared with R0 only:", arm, sorted(by_seed))
     vals, missing = {}, []
     for arm, runs in ARMS.items():
         vals[arm] = {}
         for s, run in enumerate(runs):
             p = find(args.runs, run) if run else None
             if p is None:
-                missing.append(run)
+                if run:
+                    missing.append(run)
                 continue
             vals[arm][s] = val_r10(p)
     multi = [pd.concat([v[s] for s in sorted(v)], axis=1).sort_index().values.T for v in vals.values() if len(v) >= 2]
