@@ -1,0 +1,15 @@
+# E01 trained for longer: is issue-level training under-trained at 960 updates?
+# Why: in e01_e03_issue_loss every issue-level run picked its best checkpoint at step 920 or 960 of 960, where the
+# per-candidate runs (R0 and the 54 runs built on it) peak at a median of step 620 and R0 itself at 440.
+# This run gives the same arm (issue-level batches, standard loss) 1,440 updates, 1.5 times the budget.
+# It is NOT a like-for-like comparison with R0 (more updates); read it as "where does this loop level off?".
+# Compare with e01_e03_issue_loss's issue_bce runs (same seeds, 960 updates) and with R0 seed by seed.
+# SHARD "0/2" seed 0, "1/2" seed 1.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 1440, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    issue_bce_1440: {view: {tables: plain}, train: {loop: issue, task_loss: bce}, sheet_id: E01, round: R3, baseline: R0}
+  seed: [0, 1]
+outcome:                     # filled in after evaluation
