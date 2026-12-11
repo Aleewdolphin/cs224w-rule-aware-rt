@@ -1,0 +1,18 @@
+# R0 trained again with its model kept, so the baseline can be scored later without retraining.
+# Why: experiment mode deletes a run's training files when it finishes, so none of the runs up to Dec 10 kept a
+# trained model, R0 included (R0 = dev6_rules__plain__s0__e2bc658 and r0_seeds seeds 1 and 2). The test split is
+# read once, at the end, for the chain of winners, and the winner so far is R0: that read needs R0's weights.
+# This file is R0's recipe unchanged (dataset dev6, plain tables, 960 updates, checkpoint by validation AUROC)
+# with `keep_checkpoint: true`, which changes no score: the selected checkpoint (about 160 MB) is copied into
+# the run folder. It runs on an H100 where R0 seed 0 ran on an A100, so expect the validation score to differ
+# from R0's 0.407 by about the seed-to-seed spread; report both.
+# SHARD "0/3" is seed 0, "1/3" seed 1, "2/3" seed 2.
+dataset: dev6
+smoke: false
+keep_checkpoint: true
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    plain: {view: {tables: plain}, sheet_id: R0, round: R0}
+  seed: [0, 1, 2]
+outcome:                     # filled in after evaluation
