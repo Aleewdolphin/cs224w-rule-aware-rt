@@ -1,0 +1,12 @@
+# Seeds 1 and 2 of E16's embedding-column arm. Seed 0 (e16_embedding_column): emb_col 0.428 against R0 0.407
+# (+0.021, paired 95% interval -0.007 to +0.055); against its permuted control 0.373: +0.056 (-0.000 to +0.115).
+# Same dataset and recipe. Compared with R0 seed by seed (R0's seeds 1 and 2 are the r0_seeds runs: 0.377, 0.404).
+# SHARD "0/2" emb_col seed 1, "1/2" emb_col seed 2.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    emb_col: {view: {tables: plain, emb_column: true}, sheet_id: E16, round: R4, baseline: R0}
+  seed: [1, 2]
+outcome:                     # filled in after evaluation

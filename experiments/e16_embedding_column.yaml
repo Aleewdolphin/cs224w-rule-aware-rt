@@ -1,0 +1,21 @@
+# Embedding score as a column (E16). Question: does a meaning-based issue-to-function similarity, given as numbers on
+# each candidate's own `candidates` row (always in RT's context), help RT rank changed functions? Today the only
+# explicit match on that row is the TF-IDF text_score. `emb_column: true` adds emb_score = cosine(issue text, function
+# code) under sentence-transformers/all-MiniLM-L12-v2 (the model RT embeds text cells with) and emb_rank (1 = most
+# similar in the issue), read from data/emb_scores/emb_scores_dev6.parquet (rule_aware_rt/emb_column.py).
+#   emb_col           plain tables + emb_score, emb_rank.
+#   emb_col_permuted  the same, with emb_score permuted within each issue (emb_shuffle_seed 0): the control.
+# Gate (no model, validation): emb alone 0.253 vs permuted 0.072; z(text) + 0.5 z(emb) 0.433 vs TF-IDF 0.407
+# (CI crosses 0). See notes/experiments/E16_embedding_column.md.
+# Compare with R0 (plain, validation Recall@10 0.407 seed 0, 0.396 over 3 seeds).
+# Runs are numbered arms first (in the order above), then seeds: run 0 emb_col, run 1 emb_col_permuted.
+# SHARD "i/n" runs every run k with k % n == i: "0/2" and "1/2" gives one run per machine.
+dataset: dev6
+smoke: false
+model: {init: rt-j, train: true, ctx: 1024, steps: 960, select_by: val_auroc, eval_seed: 0}
+grid:
+  arm:
+    emb_col: {view: {tables: plain, emb_column: true}, sheet_id: E16, round: R4, baseline: R0}
+    emb_col_permuted: {view: {tables: plain, emb_column: true, emb_shuffle_seed: 0}, sheet_id: E16, round: R4, baseline: R0}
+  seed: [0]
+outcome:                     # filled in after evaluation
